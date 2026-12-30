@@ -10,6 +10,15 @@ import type { ChartCaptureHandle } from './lib/visualExporter';
 import { CodexRpcClient } from './lib/codexRpc';
 import { buildCodexConnectionUrl } from './lib/codexProxy';
 import {
+  deleteExperimentFromHistory,
+  loadActiveDraft,
+  loadHistory,
+  parseImportedSnapshotJson,
+  saveActiveDraft,
+  saveExperimentToHistory,
+  type SavedExperiment,
+} from './lib/historyStore';
+import {
   extractCodeBlock,
   mergeParamValues,
   parseParamSpecs,
@@ -32,18 +41,37 @@ import type { ChartPayload, SandboxErrorKind, SandboxStats } from './types/sandb
 
 export const App: Component = () => {
   const initialPreset = NOTEBOOK_PRESETS[0]!;
-  const initialSpecs = parseParamSpecs(initialPreset.code);
+  const restoredDraft = loadActiveDraft();
+  const initialCode = restoredDraft ? restoredDraft.code : initialPreset.code;
+  const initialSpecs = parseParamSpecs(initialCode);
+  const initialParams = mergeParamValues(
+    initialSpecs,
+    restoredDraft ? restoredDraft.params : {},
+  );
 
   // Theme state
   const [themeMode, setThemeMode] = createSignal<ThemeMode>(getInitialTheme());
 
-  // Notebook cell & sandbox state
-  const [activePresetId, setActivePresetId] = createSignal<string>(initialPreset.id);
-  const [code, setCode] = createSignal<string>(initialPreset.code);
-  const [paramSpecs, setParamSpecs] = createSignal<ParamSpec[]>(initialSpecs);
-  const [paramValues, setParamValues] = createSignal<ParamValues>(
-    mergeParamValues(initialSpecs, {}),
+  // Work history & selection state
+  const [history, setHistory] = createSignal<SavedExperiment[]>(loadHistory());
+  const [activePresetId, setActivePresetId] = createSignal<string>(
+    restoredDraft?.sourceId.startsWith('preset:')
+      ? restoredDraft.sourceId.slice('preset:'.length)
+      : restoredDraft
+        ? ''
+        : initialPreset.id,
   );
+  const [activeHistoryId, setActiveHistoryId] = createSignal<string>(
+    restoredDraft?.sourceId.startsWith('history:')
+      ? restoredDraft.sourceId.slice('history:'.length)
+      : '',
+  );
+  const [historyNotice, setHistoryNotice] = createSignal<string>('');
+
+  // Notebook cell & sandbox state
+  const [code, setCode] = createSignal<string>(initialCode);
+  const [paramSpecs, setParamSpecs] = createSignal<ParamSpec[]>(initialSpecs);
+  const [paramValues, setParamValues] = createSignal<ParamValues>(initialParams);
   const [payload, setPayload] = createSignal<ChartPayload | null>(null);
   const [running, setRunning] = createSignal(false);
   const [stats, setStats] = createSignal<SandboxStats | null>(null);
@@ -61,12 +89,31 @@ export const App: Component = () => {
   const [streaming, setStreaming] = createSignal(false);
   const [thoughtText, setThoughtText] = createSignal('');
   const [agentText, setAgentText] = createSignal('');
+  const [lastPrompt, setLastPrompt] = createSignal('');
   const [approvalQueue, setApprovalQueue] = createSignal<PendingApproval[]>([]);
 
   let sandbox: SandboxClient | undefined;
   let codex: CodexRpcClient | undefined;
   let captureHandle: ChartCaptureHandle | undefined;
+  let fileInputRef: HTMLInputElement | undefined;
   let rafHandle: number | null = null;
+
+  function persistCurrentDraft(sourceId: string, nextCode: string, nextParams: ParamValues): void {
+    saveActiveDraft({ sourceId, code: nextCode, params: nextParams });
+  }
+
+  function currentSourceId(): string {
+    if (activeHistoryId()) return `history:${activeHistoryId()}`;
+    if (activePresetId()) return `preset:${activePresetId()}`;
+    return 'custom';
+  }
+
+  function flashNotice(msg: string): void {
+    setHistoryNotice(msg);
+    setTimeout(() => {
+      if (historyNotice() === msg) setHistoryNotice('');
+    }, 3000);
+  }
 
   function toggleTheme(): void {
     const next = getNextThemeMode(themeMode());
@@ -109,23 +156,29 @@ export const App: Component = () => {
   function handleCodeChange(nextCode: string): void {
     setCode(nextCode);
     const nextSpecs = parseParamSpecs(nextCode);
+    const nextValues = mergeParamValues(nextSpecs, paramValues());
     setParamSpecs(nextSpecs);
-    setParamValues((prev) => mergeParamValues(nextSpecs, prev));
+    setParamValues(nextValues);
+    persistCurrentDraft(currentSourceId(), nextCode, nextValues);
   }
 
   function handleParamChange(name: string, value: ParamValue): void {
-    setParamValues((prev) => ({ ...prev, [name]: value }));
+    const next = { ...paramValues(), [name]: value };
+    setParamValues(next);
+    persistCurrentDraft(currentSourceId(), code(), next);
     scheduleParamRun();
   }
 
   function handleResetParams(): void {
     const defaults = mergeParamValues(paramSpecs(), {});
     setParamValues(defaults);
+    persistCurrentDraft(currentSourceId(), code(), defaults);
     void executeCell(code(), defaults);
   }
 
   function selectPreset(preset: NotebookPreset): void {
     setActivePresetId(preset.id);
+    setActiveHistoryId('');
     const nextSpecs = parseParamSpecs(preset.code);
     const defaults = mergeParamValues(nextSpecs, {});
     setCode(preset.code);
@@ -133,6 +186,7 @@ export const App: Component = () => {
     setParamValues(defaults);
     setError(null);
     setLogs([]);
+    persistCurrentDraft(`preset:${preset.id}`, preset.code, defaults);
 
     if (preset.blank || !preset.code.trim()) {
       setPayload(null);
@@ -140,6 +194,79 @@ export const App: Component = () => {
       return;
     }
     void executeCell(preset.code, defaults);
+  }
+
+  function selectHistoryItem(id: string): void {
+    const item = history().find((h) => h.id === id);
+    if (!item) return;
+    setActivePresetId('');
+    setActiveHistoryId(item.id);
+    const nextSpecs = parseParamSpecs(item.code);
+    const merged = mergeParamValues(nextSpecs, item.params);
+    setCode(item.code);
+    setParamSpecs(nextSpecs);
+    setParamValues(merged);
+    setError(null);
+    setLogs([]);
+    persistCurrentDraft(`history:${item.id}`, item.code, merged);
+    void executeCell(item.code, merged);
+  }
+
+  function handleSaveCurrentToHistory(): void {
+    const currentCode = code().trim();
+    if (!currentCode) return;
+    const defaultTitle =
+      lastPrompt().slice(0, 48).trim() ||
+      `Experiment ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+    const { saved, history: nextHistory } = saveExperimentToHistory({
+      title: defaultTitle,
+      code: code(),
+      params: paramValues(),
+      prompt: lastPrompt() || undefined,
+      source: 'manual',
+    });
+    setHistory(nextHistory);
+    setActivePresetId('');
+    setActiveHistoryId(saved.id);
+    persistCurrentDraft(`history:${saved.id}`, saved.code, saved.params);
+    flashNotice(`Saved "${saved.title}"`);
+  }
+
+  function handleDeleteActiveHistory(): void {
+    const id = activeHistoryId();
+    if (!id) return;
+    const next = deleteExperimentFromHistory(id);
+    setHistory(next);
+    setActiveHistoryId('');
+    flashNotice('Removed from history');
+  }
+
+  async function handleImportJsonFile(file: File): Promise<void> {
+    try {
+      const text = await file.text();
+      const imported = parseImportedSnapshotJson(text, file.name);
+      const nextSpecs = parseParamSpecs(imported.code);
+      const merged = mergeParamValues(nextSpecs, imported.params);
+      const { saved, history: nextHistory } = saveExperimentToHistory({
+        title: imported.title,
+        code: imported.code,
+        params: merged,
+        source: 'import',
+      });
+      setHistory(nextHistory);
+      setActivePresetId('');
+      setActiveHistoryId(saved.id);
+      setCode(saved.code);
+      setParamSpecs(nextSpecs);
+      setParamValues(merged);
+      setError(null);
+      setLogs([]);
+      persistCurrentDraft(`history:${saved.id}`, saved.code, merged);
+      void executeCell(saved.code, merged);
+      flashNotice(`Imported "${saved.title}"`);
+    } catch (err) {
+      flashNotice(err instanceof Error ? err.message : 'Import failed');
+    }
   }
 
   async function handleConnectCodex(): Promise<void> {
@@ -165,6 +292,7 @@ export const App: Component = () => {
 
   async function handleSubmitPrompt(prompt: string): Promise<void> {
     if (!codex) return;
+    setLastPrompt(prompt);
     setThoughtText('');
     setAgentText('');
     setStreaming(true);
@@ -201,13 +329,27 @@ export const App: Component = () => {
         setStreaming(false);
         const extracted = extractCodeBlock(agentText());
         if (extracted) {
-          setActivePresetId('agent-generated');
           const nextSpecs = parseParamSpecs(extracted);
           const nextValues = mergeParamValues(nextSpecs, paramValues());
+          const autoTitle =
+            lastPrompt().slice(0, 52).trim() ||
+            `Agent Chart (${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})`;
+          const { saved, history: nextHistory } = saveExperimentToHistory({
+            title: autoTitle,
+            code: extracted,
+            params: nextValues,
+            prompt: lastPrompt() || undefined,
+            source: 'agent',
+          });
+          setHistory(nextHistory);
+          setActivePresetId('');
+          setActiveHistoryId(saved.id);
           setCode(extracted);
           setParamSpecs(nextSpecs);
           setParamValues(nextValues);
+          persistCurrentDraft(`history:${saved.id}`, extracted, nextValues);
           void executeCell(extracted, nextValues);
+          flashNotice(`Auto-saved "${saved.title}"`);
         }
       },
       onApprovalRequest: (approval) => {
@@ -229,26 +371,95 @@ export const App: Component = () => {
 
   return (
     <div class="min-h-screen flex flex-col bg-base-300 text-base-content overflow-x-auto overflow-y-auto">
-      <header class="navbar sticky top-0 z-20 bg-base-100/95 backdrop-blur border-b border-base-content/10 min-h-12 px-4 gap-3">
+      <header class="navbar sticky top-0 z-20 bg-base-100/95 backdrop-blur border-b border-base-content/10 min-h-12 px-4 gap-2 flex-wrap">
         <div class="flex items-center gap-2 shrink-0">
           <span class="font-bold tracking-tight text-primary text-base">jupyter-js</span>
         </div>
 
-        <div class="flex-1 flex items-center justify-end gap-1.5 overflow-x-auto">
-          <For each={NOTEBOOK_PRESETS}>
-            {(preset) => (
-              <button
-                type="button"
-                class={`btn btn-xs shrink-0 ${
-                  activePresetId() === preset.id ? 'btn-primary' : 'btn-ghost'
-                }`}
-                title={preset.subtitle}
-                onClick={() => selectPreset(preset)}
-              >
-                {preset.title}
-              </button>
-            )}
-          </For>
+        <div class="flex-1 flex flex-wrap items-center justify-end gap-2">
+          {/* Presets dropdown */}
+          <select
+            class="select select-bordered select-xs max-w-48"
+            aria-label="Select preset"
+            value={activePresetId()}
+            onChange={(e) => {
+              const found = NOTEBOOK_PRESETS.find((p) => p.id === e.currentTarget.value);
+              if (found) selectPreset(found);
+            }}
+          >
+            <option value="" disabled>
+              Presets...
+            </option>
+            <For each={NOTEBOOK_PRESETS}>
+              {(preset) => <option value={preset.id}>{preset.title}</option>}
+            </For>
+          </select>
+
+          {/* Work History dropdown */}
+          <select
+            class="select select-bordered select-xs max-w-56"
+            aria-label="Select saved work history"
+            value={activeHistoryId()}
+            onChange={(e) => {
+              if (e.currentTarget.value) selectHistoryItem(e.currentTarget.value);
+            }}
+          >
+            <option value="">
+              {history().length > 0 ? `History (${history().length})...` : 'History (empty)'}
+            </option>
+            <For each={history()}>
+              {(item) => (
+                <option value={item.id}>
+                  {item.title}
+                </option>
+              )}
+            </For>
+          </select>
+
+          <button
+            type="button"
+            class="btn btn-ghost btn-xs border border-base-content/15"
+            title="Save current experiment to History"
+            disabled={!code().trim()}
+            onClick={handleSaveCurrentToHistory}
+          >
+            Save
+          </button>
+
+          <button
+            type="button"
+            class="btn btn-ghost btn-xs border border-base-content/15"
+            title="Import a .snapshot.json file into History"
+            onClick={() => fileInputRef?.click()}
+          >
+            Import .json
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".json,application/json"
+            class="hidden"
+            onChange={(e) => {
+              const file = e.currentTarget.files?.[0];
+              if (file) void handleImportJsonFile(file);
+              e.currentTarget.value = '';
+            }}
+          />
+
+          <Show when={activeHistoryId()}>
+            <button
+              type="button"
+              class="btn btn-ghost btn-xs text-error"
+              title="Delete selected item from History"
+              onClick={handleDeleteActiveHistory}
+            >
+              Delete
+            </button>
+          </Show>
+
+          <Show when={historyNotice()}>
+            <span class="text-[11px] font-mono opacity-75">{historyNotice()}</span>
+          </Show>
         </div>
 
         <button
