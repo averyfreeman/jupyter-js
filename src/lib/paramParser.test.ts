@@ -131,4 +131,16 @@ describe('extractCodeBlock', () => {
     expect(message).toBe('I replaced unemployment rate with BEA per-capita income (1988–2003).');
     expect(code).toContain('Per-Capita Income');
   });
+
+  it('extracts code fences with trailing whitespace, info strings, and 4-backtick delimiters', () => {
+    const trailingSpace = 'Summary.\n```ts   \nexport function render() { return { title: { text: "A" } }; }\n```';
+    expect(extractCodeBlock(trailingSpace)).toContain('title: { text: "A" }');
+
+    const infoString = 'Summary.\n```typescript title="bea.ts"\nexport function render() { return { title: { text: "B" } }; }\n```';
+    expect(extractCodeBlock(infoString)).toContain('title: { text: "B" }');
+
+    const fourTicks = 'Summary.\n````ts\nexport function render() { return { title: { text: "C" } }; }\n````';
+    expect(extractCodeBlock(fourTicks)).toContain('title: { text: "C" }');
+    expect(splitAgentResponse(fourTicks).message).toBe('Summary.');
+  });
 });

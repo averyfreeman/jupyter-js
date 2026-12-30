@@ -148,8 +148,8 @@ export function mergeParamValues(
   return next;
 }
 
-const FENCE_RE = /```([a-zA-Z0-9_-]*)\r?\n([\s\S]*?)```/g;
-const UNCLOSED_FENCE_RE = /```([a-zA-Z0-9_-]*)\r?\n([\s\S]+)$/;
+const FENCE_RE = /(`{3,})([a-zA-Z0-9_-]*)[^\r\n]*\r?\n([\s\S]*?)\1/g;
+const UNCLOSED_FENCE_RE = /(`{3,})([a-zA-Z0-9_-]*)[^\r\n]*\r?\n([\s\S]+)$/;
 const CODE_LANGS = new Set(['ts', 'typescript', 'tsx', 'js', 'javascript', 'jsx', '']);
 
 export function extractCodeBlock(markdown: string): string | null {
@@ -157,8 +157,8 @@ export function extractCodeBlock(markdown: string): string | null {
   let lastMatchedEnd = 0;
 
   for (const match of markdown.matchAll(FENCE_RE)) {
-    const lang = (match[1] ?? '').toLowerCase();
-    const code = (match[2] ?? '').trim();
+    const lang = (match[2] ?? '').toLowerCase();
+    const code = (match[3] ?? '').trim();
     lastMatchedEnd = (match.index ?? 0) + match[0].length;
     if (!code) continue;
     if (CODE_LANGS.has(lang)) {
@@ -170,8 +170,8 @@ export function extractCodeBlock(markdown: string): string | null {
   const remainder = markdown.slice(lastMatchedEnd);
   const unclosed = UNCLOSED_FENCE_RE.exec(remainder);
   if (unclosed) {
-    const lang = (unclosed[1] ?? '').toLowerCase();
-    const code = (unclosed[2] ?? '').trim();
+    const lang = (unclosed[2] ?? '').toLowerCase();
+    const code = (unclosed[3] ?? '').trim();
     if (code && CODE_LANGS.has(lang)) {
       candidates.push({ lang, code });
     }

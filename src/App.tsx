@@ -145,6 +145,7 @@ export const App: Component = () => {
   let rafHandle: number | null = null;
   let lastThreadSyncedCode: string | null = null;
   let pendingCacheKey: string | null = null;
+  let finalAnswerText: string | null = null;
   const promptResponseCache = new Map<string, { thought: string; agent: string }>();
 
   function persistCodexPrefs(
@@ -546,7 +547,10 @@ export const App: Component = () => {
 
   function applyAgentResponse(fullMarkdown: string, promptLabel: string): void {
     const extracted = extractCodeBlock(fullMarkdown);
-    if (!extracted) return;
+    if (!extracted) {
+      flashNotice('Codex replied without an extractable TypeScript code block — inspect Agent Stream.');
+      return;
+    }
     lastThreadSyncedCode = extracted;
     const nextSpecs = parseParamSpecs(extracted);
     const nextValues = mergeParamValues(nextSpecs, paramValues());
@@ -601,6 +605,7 @@ export const App: Component = () => {
       forceIncludeCode || !contextCacheEnabled() || codeChangedSinceLastTurn;
 
     pendingCacheKey = cacheKey;
+    finalAnswerText = null;
     setThoughtText('');
     setAgentText('');
     setStreaming(true);
@@ -651,9 +656,24 @@ export const App: Component = () => {
       onAgentDelta: (delta) => {
         setAgentText((prev) => prev + delta);
       },
-      onTurnCompleted: () => {
+      onAgentMessageCompleted: (item) => {
+        if (item.phase === 'final_answer' || !finalAnswerText) {
+          finalAnswerText = item.text;
+        }
+      },
+      onTurnCompleted: (status) => {
         setStreaming(false);
         const fullText = agentText();
+        const preferred =
+          finalAnswerText && extractCodeBlock(finalAnswerText)
+            ? finalAnswerText
+            : fullText;
+        finalAnswerText = null;
+        if (status !== 'completed') {
+          pendingCacheKey = null;
+          flashNotice(`Codex turn ${status} — cell unchanged.`);
+          return;
+        }
         if (pendingCacheKey && contextCacheEnabled() && fullText) {
           promptResponseCache.set(pendingCacheKey, {
             thought: thoughtText(),
@@ -661,7 +681,7 @@ export const App: Component = () => {
           });
         }
         pendingCacheKey = null;
-        applyAgentResponse(fullText, lastPrompt());
+        applyAgentResponse(preferred, lastPrompt());
       },
       onApprovalRequest: (approval) => {
         setApprovalQueue((prev) => [...prev, approval]);

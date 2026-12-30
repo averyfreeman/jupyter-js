@@ -23,6 +23,7 @@ export interface CodexRpcCallbacks {
   createWebSocket?: (url: string) => WebSocketLike;
   onStateChange?: (state: ConnectionState, message?: string) => void;
   onAgentDelta?: (delta: string) => void;
+  onAgentMessageCompleted?: (item: { text: string; phase?: string }) => void;
   onReasoningDelta?: (delta: string) => void;
   onTurnCompleted?: (status: string) => void;
   onApprovalRequest?: (approval: PendingApproval) => void;
@@ -113,6 +114,9 @@ export class CodexRpcClient {
   private pending = new Map<JsonRpcId, PendingRpc>();
   private _threadId: string | null = null;
   private _activeTurnId: string | null = null;
+  private activeAgentItemId: string | null = null;
+  private hadAgentOutputInTurn = false;
+  private streamedByItem = new Map<string, string>();
 
   constructor(callbacks: CodexRpcCallbacks = {}) {
     this.callbacks = callbacks;
@@ -278,6 +282,7 @@ export class CodexRpcClient {
       turn?: { id?: string };
     };
 
+    this.resetTurnBuffers();
     this._activeTurnId = res?.turn?.id ?? null;
   }
 
@@ -313,7 +318,14 @@ export class CodexRpcClient {
     }
     this._threadId = null;
     this._activeTurnId = null;
+    this.resetTurnBuffers();
     this.callbacks.onStateChange?.('disconnected');
+  }
+
+  private resetTurnBuffers(): void {
+    this.activeAgentItemId = null;
+    this.hadAgentOutputInTurn = false;
+    this.streamedByItem.clear();
   }
 
   private request(method: string, params?: unknown, timeoutMs = 30000): Promise<unknown> {
@@ -396,8 +408,50 @@ export class CodexRpcClient {
           ? (msg.params as Record<string, unknown>)
           : {};
 
-      if (msg.method === 'item/agentMessage/delta' && typeof params.delta === 'string') {
+      if (msg.method === 'item/started') {
+        const item = params.item as { id?: unknown; type?: unknown } | undefined;
+        if (item?.type === 'agentMessage' && typeof item.id === 'string') {
+          this.activeAgentItemId = item.id;
+        }
+      } else if (msg.method === 'item/agentMessage/delta' && typeof params.delta === 'string') {
+        const itemId =
+          typeof params.itemId === 'string'
+            ? params.itemId
+            : this.activeAgentItemId ?? '__default';
+        const existing = this.streamedByItem.get(itemId);
+        if (existing === undefined && this.hadAgentOutputInTurn) {
+          this.callbacks.onAgentDelta?.('\n\n');
+        }
+        this.streamedByItem.set(itemId, (existing ?? '') + params.delta);
+        this.hadAgentOutputInTurn = true;
         this.callbacks.onAgentDelta?.(params.delta);
+      } else if (msg.method === 'item/completed') {
+        const item = params.item as
+          | { id?: unknown; type?: unknown; text?: unknown; phase?: unknown }
+          | undefined;
+        if (item?.type === 'agentMessage' && typeof item.text === 'string' && item.text.length > 0) {
+          const itemId =
+            typeof item.id === 'string'
+              ? item.id
+              : this.activeAgentItemId ?? '__completed';
+          const already = this.streamedByItem.get(itemId);
+          if (already === undefined) {
+            if (this.hadAgentOutputInTurn) {
+              this.callbacks.onAgentDelta?.('\n\n');
+            }
+            this.streamedByItem.set(itemId, item.text);
+            this.hadAgentOutputInTurn = true;
+            this.callbacks.onAgentDelta?.(item.text);
+          } else if (item.text.length > already.length && item.text.startsWith(already)) {
+            const missing = item.text.slice(already.length);
+            this.streamedByItem.set(itemId, item.text);
+            this.callbacks.onAgentDelta?.(missing);
+          }
+          this.callbacks.onAgentMessageCompleted?.({
+            text: item.text,
+            ...(typeof item.phase === 'string' ? { phase: item.phase } : {}),
+          });
+        }
       } else if (
         (msg.method === 'item/reasoning/summaryTextDelta' ||
           msg.method === 'item/reasoning/textDelta') &&
@@ -407,6 +461,7 @@ export class CodexRpcClient {
       } else if (msg.method === 'turn/completed') {
         const turn = params.turn as { status?: string } | undefined;
         this._activeTurnId = null;
+        this.resetTurnBuffers();
         this.callbacks.onTurnCompleted?.(turn?.status ?? 'completed');
       } else if (msg.method === 'error') {
         const errMsg =

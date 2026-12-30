@@ -256,4 +256,67 @@ describe('CodexRpcClient', () => {
     await turnP;
     client.disconnect();
   });
+
+  it('separates multi-item commentary and final_answer messages and reconciles item/completed text without deltas', async () => {
+    const ws = new MockWebSocket();
+    const deltas: string[] = [];
+    const completedItems: Array<{ text: string; phase?: string }> = [];
+
+    const client = new CodexRpcClient({
+      createWebSocket: () => ws,
+      onAgentDelta: (d) => deltas.push(d),
+      onAgentMessageCompleted: (item) => completedItems.push(item),
+    });
+
+    const connectP = client.connect('ws://127.0.0.1:4500');
+    ws.open();
+    await Promise.resolve();
+    ws.receive({ jsonrpc: '2.0', id: ws.sent[0]?.id, result: {} });
+    await new Promise((r) => setTimeout(r, 0));
+    ws.receive({ jsonrpc: '2.0', id: ws.sent[2]?.id, result: { thread: { id: 'thr_multi' } } });
+    await connectP;
+
+    // Item 1: commentary streamed via delta
+    ws.receive({
+      jsonrpc: '2.0',
+      method: 'item/started',
+      params: { item: { id: 'm1', type: 'agentMessage', phase: 'commentary' } },
+    });
+    ws.receive({
+      jsonrpc: '2.0',
+      method: 'item/agentMessage/delta',
+      params: { itemId: 'm1', delta: 'Inspecting data/ CSV.' },
+    });
+    ws.receive({
+      jsonrpc: '2.0',
+      method: 'item/completed',
+      params: { item: { id: 'm1', type: 'agentMessage', phase: 'commentary', text: 'Inspecting data/ CSV.' } },
+    });
+
+    // Item 2: final_answer delivered ONLY via item/completed (missed deltas)
+    ws.receive({
+      jsonrpc: '2.0',
+      method: 'item/started',
+      params: { item: { id: 'm2', type: 'agentMessage', phase: 'final_answer' } },
+    });
+    ws.receive({
+      jsonrpc: '2.0',
+      method: 'item/completed',
+      params: {
+        item: {
+          id: 'm2',
+          type: 'agentMessage',
+          phase: 'final_answer',
+          text: 'Updated chart.\n```ts\nexport function render() { return {}; }\n```',
+        },
+      },
+    });
+
+    expect(deltas.join('')).toBe(
+      'Inspecting data/ CSV.\n\nUpdated chart.\n```ts\nexport function render() { return {}; }\n```',
+    );
+    expect(completedItems).toHaveLength(2);
+    expect(completedItems[1]?.phase).toBe('final_answer');
+    client.disconnect();
+  });
 });
