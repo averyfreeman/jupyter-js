@@ -51,7 +51,8 @@ When asked to create or modify a visualization:
      // @param frequency: number = 2 [0.5..10, step=0.1] "Signal Frequency (Hz)"
      // @param enabled: boolean = true "Show Reference Line"
      // @param mode: select = "optA" ["optA", "optB"] "Display Mode"
-   - Exports a SYNCHRONOUS \`export function render(params: Record<string, any>)\` (never \`async\`) returning any Apache ECharts 6 option (line, bar, scatter, pie, heatmap, radar, sankey, candlestick, geo + timeline, etc.):
+   - Exports a SYNCHRONOUS \`export function render(params: Record<string, any>, datasets?: Record<string, any>)\` (never \`async\`) returning any Apache ECharts 6 option (line, bar, scatter, pie, heatmap, radar, sankey, candlestick, geo + timeline, etc.):
+     - When local datasets are listed in the prompt, read them directly from \`datasets.<key>.rows\` (or \`datasets.<key>.data\` for JSON objects) instead of hardcoding large tables inline.
      - a plain ECharts \`EChartsOption\` JSON-serializable object, OR
      - \`{ connect: true, charts: [option1, option2] }\` for linked multi-chart views, OR
      - \`{ option, maps: { 'custom-map': geoJsonFeatureCollection } }\` to dynamically register custom GeoJSON maps.
@@ -256,9 +257,14 @@ export class CodexRpcClient {
     const shouldAttachCode =
       opts.includeCode !== false && Boolean(opts.currentCode && opts.currentCode.trim());
 
-    const fullText = shouldAttachCode
-      ? `${prompt}\n\nCurrent cell code for reference:\n\`\`\`ts\n${opts.currentCode}\n\`\`\``
-      : prompt;
+    const sections: string[] = [prompt];
+    if (opts.datasetsContext && opts.datasetsContext.trim()) {
+      sections.push(opts.datasetsContext.trim());
+    }
+    if (shouldAttachCode) {
+      sections.push(`Current cell code for reference:\n\`\`\`ts\n${opts.currentCode}\n\`\`\``);
+    }
+    const fullText = sections.join('\n\n');
 
     const params: Record<string, unknown> = {
       threadId: this._threadId,

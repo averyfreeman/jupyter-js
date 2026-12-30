@@ -74,6 +74,7 @@ export interface CodexModelInfo {
 export interface SendPromptOptions {
   currentCode?: string;
   includeCode?: boolean;
+  datasetsContext?: string;
   model?: string;
   effort?: string;
   summary?: 'auto' | 'concise' | 'detailed' | 'none';

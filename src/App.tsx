@@ -3,12 +3,22 @@ import { AccordionSection } from './components/AccordionSection';
 import { AgentPromptBar } from './components/AgentPromptBar';
 import { ApprovalModal } from './components/ApprovalModal';
 import { CodeCell } from './components/CodeCell';
+import { DatasetsPanel } from './components/DatasetsPanel';
 import { ExportBar } from './components/ExportBar';
 import { ParamControls } from './components/ParamControls';
 import { EChartCanvas, type TimelineStatus } from './components/EChartCanvas';
 import type { ChartCaptureHandle } from './lib/visualExporter';
 import { CodexRpcClient } from './lib/codexRpc';
-import { buildCodexConnectionUrl } from './lib/codexProxy';
+import {
+  buildCodexConnectionUrl,
+  DATA_FILE_PATH,
+  DATA_LIST_PATH,
+} from './lib/codexProxy';
+import {
+  formatDatasetsForPrompt,
+  parseDatasetFile,
+  toSandboxDatasetsMap,
+} from './lib/datasetParser';
 import {
   buildPromptCacheKey,
   loadCodexPrefs,
@@ -43,6 +53,7 @@ import type {
   ConnectionState,
   PendingApproval,
 } from './types/codex';
+import type { DataFileEntry, LoadedDataset } from './types/dataset';
 import type { ParamSpec, ParamValue, ParamValues } from './types/params';
 import type { ChartPayload, SandboxErrorKind, SandboxStats } from './types/sandbox';
 
@@ -93,6 +104,12 @@ export const App: Component = () => {
     total: 0,
     label: '',
   });
+
+  // Local datasets state
+  const [loadedDatasets, setLoadedDatasets] = createSignal<LoadedDataset[]>([]);
+  const [availableDataFiles, setAvailableDataFiles] = createSignal<DataFileEntry[]>([]);
+  const [datasetsLoading, setDatasetsLoading] = createSignal(false);
+  const [datasetsNotice, setDatasetsNotice] = createSignal('');
 
   // Codex app-server state
   const initialPrefs = loadCodexPrefs();
@@ -190,7 +207,11 @@ export const App: Component = () => {
     }
 
     setRunning(true);
-    const result = await sandbox.run({ code: source, params: values });
+    const result = await sandbox.run({
+      code: source,
+      params: values,
+      datasets: toSandboxDatasetsMap(loadedDatasets()),
+    });
     setRunning(false);
     setStats(result.stats);
     setLogs(result.logs);
@@ -327,6 +348,66 @@ export const App: Component = () => {
     }
   }
 
+  async function refreshAvailableDataFiles(): Promise<void> {
+    try {
+      const res = await fetch(DATA_LIST_PATH);
+      if (!res.ok) return;
+      const json = (await res.json()) as { files?: DataFileEntry[] };
+      if (Array.isArray(json.files)) {
+        setAvailableDataFiles(json.files);
+      }
+    } catch {
+      // /__data/list unavailable on static host — upload picker still works
+    }
+  }
+
+  function upsertDataset(ds: LoadedDataset): void {
+    setLoadedDatasets((prev) => [
+      ds,
+      ...prev.filter((item) => item.key !== ds.key),
+    ]);
+    setDatasetsNotice(`Loaded datasets.${ds.key} (${ds.rowCount} rows)`);
+    void executeCell();
+  }
+
+  async function handleLoadFromDataDir(filename: string): Promise<void> {
+    setDatasetsLoading(true);
+    setDatasetsNotice('');
+    try {
+      const res = await fetch(
+        `${DATA_FILE_PATH}?name=${encodeURIComponent(filename)}`,
+      );
+      if (!res.ok) throw new Error(`Failed to read data/${filename}`);
+      const text = await res.text();
+      const ds = parseDatasetFile(text, filename);
+      upsertDataset(ds);
+    } catch (err) {
+      setDatasetsNotice(err instanceof Error ? err.message : 'Load failed');
+    } finally {
+      setDatasetsLoading(false);
+    }
+  }
+
+  async function handleUploadDatasetFile(file: File): Promise<void> {
+    setDatasetsLoading(true);
+    setDatasetsNotice('');
+    try {
+      const text = await file.text();
+      const ds = parseDatasetFile(text, file.name);
+      upsertDataset(ds);
+    } catch (err) {
+      setDatasetsNotice(err instanceof Error ? err.message : 'Parse failed');
+    } finally {
+      setDatasetsLoading(false);
+    }
+  }
+
+  function handleRemoveDataset(key: string): void {
+    setLoadedDatasets((prev) => prev.filter((d) => d.key !== key));
+    setDatasetsNotice(`Removed datasets.${key}`);
+    void executeCell();
+  }
+
   async function handleConnectCodex(): Promise<void> {
     if (!codex) return;
     const targetUrl = buildCodexConnectionUrl({
@@ -393,8 +474,9 @@ export const App: Component = () => {
     setCacheHitNotice('');
 
     const current = code();
+    const datasetsCtx = formatDatasetsForPrompt(loadedDatasets());
     const cacheKey = buildPromptCacheKey({
-      prompt,
+      prompt: datasetsCtx ? `${prompt}\n${datasetsCtx}` : prompt,
       code: current,
       model: selectedModel(),
       effort: selectedEffort(),
@@ -423,6 +505,7 @@ export const App: Component = () => {
       await codex.sendPrompt(prompt, {
         currentCode: current || undefined,
         includeCode,
+        datasetsContext: datasetsCtx || undefined,
         model: selectedModel() || undefined,
         effort: selectedEffort() || undefined,
         summary: 'concise',
@@ -485,6 +568,7 @@ export const App: Component = () => {
         setConnectionMessage(`Server error: ${msg}`);
       },
     });
+    void refreshAvailableDataFiles();
     void executeCell();
   });
 
@@ -654,6 +738,33 @@ export const App: Component = () => {
             code={code()}
             hasTimeline={timelineStatus().hasTimeline}
             captureHandle={() => captureHandle}
+          />
+        </AccordionSection>
+
+        {/* 1c. Collapsible Local Datasets Section (Collapsed by default) */}
+        <AccordionSection
+          title="Local Datasets"
+          defaultOpen={false}
+          headerRight={
+            <Show when={loadedDatasets().length > 0 || availableDataFiles().length > 0}>
+              <span class="badge badge-ghost badge-xs font-mono">
+                {loadedDatasets().length} loaded
+                <Show when={availableDataFiles().length > 0}>
+                  {` · ${availableDataFiles().length} in data/`}
+                </Show>
+              </span>
+            </Show>
+          }
+        >
+          <DatasetsPanel
+            datasets={loadedDatasets()}
+            availableFiles={availableDataFiles()}
+            loading={datasetsLoading()}
+            notice={datasetsNotice()}
+            onRefreshAvailable={() => void refreshAvailableDataFiles()}
+            onLoadFromDataDir={(name) => void handleLoadFromDataDir(name)}
+            onUploadFile={(file) => void handleUploadDatasetFile(file)}
+            onRemoveDataset={handleRemoveDataset}
           />
         </AccordionSection>
 
