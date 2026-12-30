@@ -190,4 +190,70 @@ describe('CodexRpcClient', () => {
     expect(states.at(-1)?.state).toBe('error');
     expect(states.at(-1)?.msg).toContain('ws://127.0.0.1:4500');
   });
+
+  it('queries model/list and forwards model, effort, summary, and includeCode=false on turn/start', async () => {
+    const ws = new MockWebSocket();
+    const client = new CodexRpcClient({ createWebSocket: () => ws });
+
+    const connectP = client.connect('ws://127.0.0.1:4500');
+    ws.open();
+    await Promise.resolve();
+    ws.receive({ jsonrpc: '2.0', id: ws.sent[0]?.id, result: {} });
+    await new Promise((r) => setTimeout(r, 0));
+    ws.receive({ jsonrpc: '2.0', id: ws.sent[2]?.id, result: { thread: { id: 'thr_m' } } });
+    await connectP;
+
+    const modelsP = client.listModels();
+    await Promise.resolve();
+    expect(ws.sent[3]).toMatchObject({ method: 'model/list', params: { includeHidden: false } });
+    ws.receive({
+      jsonrpc: '2.0',
+      id: ws.sent[3]?.id,
+      result: {
+        data: [
+          {
+            id: 'm1',
+            model: 'gpt-5.3-codex',
+            displayName: 'GPT-5.3 Codex',
+            description: 'Coding model',
+            hidden: false,
+            isDefault: true,
+            defaultReasoningEffort: 'medium',
+            supportedReasoningEfforts: [
+              { reasoningEffort: 'low', description: 'Fast' },
+              { reasoningEffort: 'medium', description: 'Balanced' },
+              { reasoningEffort: 'high', description: 'Deep' },
+            ],
+          },
+          { id: 'm2', model: 'hidden-model', hidden: true },
+        ],
+      },
+    });
+
+    const models = await modelsP;
+    expect(models).toHaveLength(1);
+    expect(models[0]?.model).toBe('gpt-5.3-codex');
+    expect(models[0]?.supportedReasoningEfforts).toHaveLength(3);
+
+    const turnP = client.sendPrompt('Change bar color to orange', {
+      currentCode: 'export function render() { return {}; }',
+      includeCode: false,
+      model: 'gpt-5.3-codex',
+      effort: 'low',
+    });
+    await Promise.resolve();
+    expect(ws.sent[4]).toMatchObject({
+      method: 'turn/start',
+      params: {
+        threadId: 'thr_m',
+        model: 'gpt-5.3-codex',
+        effort: 'low',
+        summary: 'concise',
+        input: [{ type: 'text', text: 'Change bar color to orange', text_elements: [] }],
+      },
+    });
+    ws.receive({ jsonrpc: '2.0', id: ws.sent[4]?.id, result: { turn: { id: 't2' } } });
+    await turnP;
+    client.disconnect();
+  });
 });

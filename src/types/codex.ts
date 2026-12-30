@@ -55,3 +55,26 @@ export type ConnectionState =
   | 'connecting'
   | 'connected'
   | 'error';
+
+export interface ReasoningEffortOption {
+  reasoningEffort: string;
+  description: string;
+}
+
+export interface CodexModelInfo {
+  id: string;
+  model: string;
+  displayName: string;
+  description: string;
+  isDefault: boolean;
+  defaultReasoningEffort: string;
+  supportedReasoningEfforts: ReasoningEffortOption[];
+}
+
+export interface SendPromptOptions {
+  currentCode?: string;
+  includeCode?: boolean;
+  model?: string;
+  effort?: string;
+  summary?: 'auto' | 'concise' | 'detailed' | 'none';
+}

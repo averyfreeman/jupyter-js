@@ -1,9 +1,12 @@
 import type {
   ApprovalDecision,
   ApprovalMethod,
+  CodexModelInfo,
   ConnectionState,
   JsonRpcId,
   PendingApproval,
+  ReasoningEffortOption,
+  SendPromptOptions,
 } from '../types/codex';
 
 export interface WebSocketLike {
@@ -41,18 +44,20 @@ const APPROVAL_METHODS = new Set<ApprovalMethod>([
 ]);
 
 export const NOTEBOOK_DEVELOPER_INSTRUCTIONS = `You are an interactive data visualization engineer inside jupyter-js, a browser-native computational notebook.
-When asked to create or modify a visualization, reply with a single self-contained TypeScript fenced code block (\`\`\`ts) that:
-1. Declares optional reactive UI controls at the top with human-friendly labels:
-   // @param frequency: number = 2 [0.5..10, step=0.1] "Signal Frequency (Hz)"
-   // @param enabled: boolean = true "Show Reference Line"
-   // @param mode: select = "optA" ["optA", "optB"] "Display Mode"
-2. Exports \`export function render(params: Record<string, any>)\` returning any Apache ECharts 6 option (line, bar, scatter, pie, heatmap, radar, sankey, candlestick, geo + timeline, etc.):
-   - a plain ECharts \`EChartsOption\` JSON-serializable object, OR
-   - \`{ connect: true, charts: [option1, option2] }\` for linked multi-chart views, OR
-   - \`{ option, maps: { 'custom-map': geoJsonFeatureCollection } }\` to dynamically register custom GeoJSON maps.
-   Pre-registered offline GeoJSON maps available for \`geo.map\`: \`'world-regions'\` and \`'usa'\`.
-3. Uses ONLY pure ES2022 math/data transforms compatible with a QuickJS WASM sandbox (no DOM, no fetch, no imports, no setTimeout). Available global helpers: \`linspace(start, end, count)\`, \`clamp(v, min, max)\`, \`lerp(a, b, t)\`, \`seededRandom(seed)\`.
-4. Never return functions inside the ECharts option (use string formatters like '{b}: {c}') so the option serializes cleanly via JSON.stringify. Prefer the Ocean Sunset palette: #004777, #a30000, #ff7700, #efd28d, #00afb5.`;
+When asked to create or modify a visualization:
+1. First write a brief 1–3 sentence plain-language summary explaining what you built or changed (including any data source or methodology notes).
+2. Then reply with a single self-contained TypeScript fenced code block (\`\`\`ts) that:
+   - Declares optional reactive UI controls at the top with human-friendly labels:
+     // @param frequency: number = 2 [0.5..10, step=0.1] "Signal Frequency (Hz)"
+     // @param enabled: boolean = true "Show Reference Line"
+     // @param mode: select = "optA" ["optA", "optB"] "Display Mode"
+   - Exports a SYNCHRONOUS \`export function render(params: Record<string, any>)\` (never \`async\`) returning any Apache ECharts 6 option (line, bar, scatter, pie, heatmap, radar, sankey, candlestick, geo + timeline, etc.):
+     - a plain ECharts \`EChartsOption\` JSON-serializable object, OR
+     - \`{ connect: true, charts: [option1, option2] }\` for linked multi-chart views, OR
+     - \`{ option, maps: { 'custom-map': geoJsonFeatureCollection } }\` to dynamically register custom GeoJSON maps.
+     Pre-registered offline GeoJSON maps available for \`geo.map\`: \`'world-regions'\` and \`'usa'\`.
+   - Uses ONLY pure ES2022 math/data transforms compatible with a QuickJS WASM sandbox (no DOM, no fetch, no imports, no setTimeout). Available global helpers: \`linspace(start, end, count)\`, \`clamp(v, min, max)\`, \`lerp(a, b, t)\`, \`seededRandom(seed)\`.
+   - Never returns functions inside the ECharts option (use string formatters like '{b}: {c}') so the option serializes cleanly via JSON.stringify. Prefer the Ocean Sunset palette: #004777, #a30000, #ff7700, #efd28d, #00afb5.`;
 
 function formatApproval(
   id: JsonRpcId,
@@ -203,19 +208,69 @@ export class CodexRpcClient {
     }
   }
 
-  async sendPrompt(prompt: string, currentCode?: string): Promise<void> {
+  async listModels(): Promise<CodexModelInfo[]> {
+    const res = (await this.request('model/list', {
+      includeHidden: false,
+    })) as { data?: Array<Record<string, unknown>> };
+
+    const rawList = Array.isArray(res?.data) ? res.data : [];
+    return rawList
+      .filter((item) => item && item.hidden !== true && typeof item.model === 'string')
+      .map((item) => {
+        const efforts = Array.isArray(item.supportedReasoningEfforts)
+          ? (item.supportedReasoningEfforts as ReasoningEffortOption[]).filter(
+              (e) => e && typeof e.reasoningEffort === 'string',
+            )
+          : [];
+        return {
+          id: typeof item.id === 'string' ? item.id : String(item.model),
+          model: String(item.model),
+          displayName:
+            typeof item.displayName === 'string' && item.displayName.trim()
+              ? item.displayName
+              : String(item.model),
+          description: typeof item.description === 'string' ? item.description : '',
+          isDefault: Boolean(item.isDefault),
+          defaultReasoningEffort:
+            typeof item.defaultReasoningEffort === 'string'
+              ? item.defaultReasoningEffort
+              : 'medium',
+          supportedReasoningEfforts: efforts,
+        };
+      });
+  }
+
+  async sendPrompt(
+    prompt: string,
+    codeOrOptions?: string | SendPromptOptions,
+  ): Promise<void> {
     if (!this._threadId) {
       throw new Error('Not connected to codex app-server.');
     }
 
-    const fullText = currentCode
-      ? `${prompt}\n\nCurrent cell code for reference:\n\`\`\`ts\n${currentCode}\n\`\`\``
+    const opts: SendPromptOptions =
+      typeof codeOrOptions === 'string'
+        ? { currentCode: codeOrOptions, includeCode: true }
+        : (codeOrOptions ?? {});
+
+    const shouldAttachCode =
+      opts.includeCode !== false && Boolean(opts.currentCode && opts.currentCode.trim());
+
+    const fullText = shouldAttachCode
+      ? `${prompt}\n\nCurrent cell code for reference:\n\`\`\`ts\n${opts.currentCode}\n\`\`\``
       : prompt;
 
-    const res = (await this.request('turn/start', {
+    const params: Record<string, unknown> = {
       threadId: this._threadId,
       input: [{ type: 'text', text: fullText, text_elements: [] }],
-    })) as { turn?: { id?: string } };
+      summary: opts.summary ?? 'concise',
+    };
+    if (opts.model) params.model = opts.model;
+    if (opts.effort) params.effort = opts.effort;
+
+    const res = (await this.request('turn/start', params)) as {
+      turn?: { id?: string };
+    };
 
     this._activeTurnId = res?.turn?.id ?? null;
   }
