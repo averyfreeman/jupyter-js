@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AccordionSection } from './AccordionSection';
 import { CodeCell } from './CodeCell';
+import { DatasetsPanel } from './DatasetsPanel';
 import { ExportBar } from './ExportBar';
 import { ParamControls } from './ParamControls';
 import {
@@ -10,9 +11,10 @@ import {
 } from './EChartCanvas';
 
 describe('Notebook UI components', () => {
-  it('exports AccordionSection, CodeCell, ExportBar, ParamControls, and EChartCanvas components', () => {
+  it('exports AccordionSection, CodeCell, DatasetsPanel, ExportBar, ParamControls, and EChartCanvas components', () => {
     expect(typeof AccordionSection).toBe('function');
     expect(typeof CodeCell).toBe('function');
+    expect(typeof DatasetsPanel).toBe('function');
     expect(typeof ExportBar).toBe('function');
     expect(typeof ParamControls).toBe('function');
     expect(typeof EChartCanvas).toBe('function');
