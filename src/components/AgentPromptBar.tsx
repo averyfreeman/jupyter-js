@@ -1,5 +1,8 @@
-import { createEffect, createSignal, Show, type Component } from 'solid-js';
-import type { ConnectionState } from '../types/codex';
+import { createEffect, createMemo, createSignal, For, Show, type Component } from 'solid-js';
+import type { CodexModelInfo, ConnectionState } from '../types/codex';
+import type { SandboxErrorKind } from '../types/sandbox';
+import { formatEffortLabel } from '../lib/codexPrefs';
+import { splitAgentResponse } from '../lib/paramParser';
 
 export interface AgentPromptBarProps {
   wsUrl: string;
@@ -10,10 +13,21 @@ export interface AgentPromptBarProps {
   connectionMessage: string;
   onConnect: () => void;
   onDisconnect: () => void;
+  models: CodexModelInfo[];
+  selectedModel: string;
+  onSelectModel: (model: string) => void;
+  selectedEffort: string;
+  onSelectEffort: (effort: string) => void;
+  contextCacheEnabled: boolean;
+  onToggleContextCache: (enabled: boolean) => void;
   streaming: boolean;
   thoughtText: string;
   agentText: string;
+  lastPrompt: string;
+  cacheHitNotice: string;
+  sandboxError: { kind: SandboxErrorKind; message: string } | null;
   onSubmitPrompt: (prompt: string) => void;
+  onAskCodexFix: () => void;
   onInterrupt: () => void;
 }
 
@@ -23,6 +37,24 @@ export const AgentPromptBar: Component<AgentPromptBarProps> = (props) => {
   const [setupOpen, setSetupOpen] = createSignal(false);
   const [atBottom, setAtBottom] = createSignal(true);
   let streamRef: HTMLDivElement | undefined;
+
+  const activeModelInfo = createMemo(() =>
+    props.models.find((m) => m.model === props.selectedModel),
+  );
+
+  const availableEfforts = createMemo(() => {
+    const info = activeModelInfo();
+    if (info && info.supportedReasoningEfforts.length > 0) {
+      return info.supportedReasoningEfforts;
+    }
+    return [
+      { reasoningEffort: 'low', description: 'Faster responses' },
+      { reasoningEffort: 'medium', description: 'Balanced reasoning' },
+      { reasoningEffort: 'high', description: 'Deeper reasoning' },
+    ];
+  });
+
+  const parsedStream = createMemo(() => splitAgentResponse(props.agentText));
 
   function updateScrollState(): void {
     if (!streamRef) return;
@@ -38,7 +70,6 @@ export const AgentPromptBar: Component<AgentPromptBarProps> = (props) => {
   }
 
   createEffect(() => {
-    // Track streamed chunks and auto-scroll if the user is at the bottom
     void props.thoughtText;
     void props.agentText;
     if (drawerOpen() && streamRef) {
@@ -73,6 +104,65 @@ export const AgentPromptBar: Component<AgentPromptBarProps> = (props) => {
 
   return (
     <div class="p-3 flex flex-col gap-2.5">
+      {/* Inference Controls: Dynamic Model, Per-Model Reasoning Effort & Context Cache */}
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <label class="flex items-center gap-1.5">
+          <span class="opacity-70 font-medium">Model</span>
+          <select
+            class="select select-bordered select-xs font-mono max-w-52"
+            aria-label="Select Codex model"
+            disabled={props.connectionState !== 'connected' || props.models.length === 0}
+            value={props.selectedModel}
+            onChange={(e) => props.onSelectModel(e.currentTarget.value)}
+          >
+            <Show
+              when={props.models.length > 0}
+              fallback={<option value="">Connect to load models</option>}
+            >
+              <For each={props.models}>
+                {(m) => (
+                  <option value={m.model} title={m.description}>
+                    {m.displayName}
+                  </option>
+                )}
+              </For>
+            </Show>
+          </select>
+        </label>
+
+        <label class="flex items-center gap-1.5">
+          <span class="opacity-70 font-medium">Reasoning</span>
+          <select
+            class="select select-bordered select-xs font-mono"
+            aria-label="Select reasoning level"
+            disabled={props.connectionState !== 'connected'}
+            value={props.selectedEffort}
+            onChange={(e) => props.onSelectEffort(e.currentTarget.value)}
+          >
+            <For each={availableEfforts()}>
+              {(opt) => (
+                <option value={opt.reasoningEffort} title={opt.description}>
+                  {formatEffortLabel(opt.reasoningEffort)}
+                </option>
+              )}
+            </For>
+          </select>
+        </label>
+
+        <label
+          class="label cursor-pointer gap-1.5 py-0 ml-auto"
+          title="Reuse thread context without resending unchanged cell code (preserves prompt cache) and memoize identical turns locally"
+        >
+          <span class="label-text text-xs opacity-75">Context &amp; Cache</span>
+          <input
+            type="checkbox"
+            class="toggle toggle-xs toggle-success"
+            checked={props.contextCacheEnabled}
+            onChange={(e) => props.onToggleContextCache(e.currentTarget.checked)}
+          />
+        </label>
+      </div>
+
       <div class="flex flex-col gap-2">
         <textarea
           rows={4}
@@ -94,7 +184,7 @@ export const AgentPromptBar: Component<AgentPromptBarProps> = (props) => {
         />
 
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2">
             <Show when={props.thoughtText || props.agentText}>
               <button
                 type="button"
@@ -103,6 +193,36 @@ export const AgentPromptBar: Component<AgentPromptBarProps> = (props) => {
               >
                 {drawerOpen() ? '▾ Hide Agent Stream' : '▸ Show Agent Stream'}
               </button>
+            </Show>
+
+            <Show when={props.lastPrompt}>
+              <button
+                type="button"
+                class="btn btn-ghost btn-xs opacity-75"
+                title={props.lastPrompt}
+                onClick={() => setPrompt(props.lastPrompt)}
+              >
+                ↺ Reuse Last Prompt
+              </button>
+            </Show>
+
+            <Show when={props.sandboxError && props.connectionState === 'connected' && !props.streaming}>
+              <button
+                type="button"
+                class="btn btn-warning btn-xs"
+                onClick={() => {
+                  setDrawerOpen(true);
+                  props.onAskCodexFix();
+                }}
+              >
+                Ask Codex to Fix Error
+              </button>
+            </Show>
+
+            <Show when={props.cacheHitNotice}>
+              <span class="badge badge-success badge-outline badge-xs font-mono">
+                {props.cacheHitNotice}
+              </span>
             </Show>
           </div>
 
@@ -131,39 +251,53 @@ export const AgentPromptBar: Component<AgentPromptBarProps> = (props) => {
         </div>
       </div>
 
+      {/* Separated Agent Message (prose) + Reasoning + Scrollable Code Stream */}
       <Show when={drawerOpen() && (props.thoughtText || props.agentText)}>
-        <div class="relative">
-          <div
-            ref={streamRef}
-            onScroll={updateScrollState}
-            class="bg-base-200/80 border border-base-content/10 rounded-lg p-2.5 max-h-56 overflow-auto text-xs font-mono space-y-2"
-          >
-            <Show when={props.thoughtText}>
-              <div>
-                <div class="text-[10px] uppercase tracking-wider text-secondary mb-0.5">
-                  Agent Reasoning
-                </div>
-                <pre class="whitespace-pre-wrap opacity-80">{props.thoughtText}</pre>
+        <div class="space-y-2">
+          <Show when={parsedStream().message}>
+            <div class="bg-base-200/90 border border-primary/25 rounded-lg p-3 text-xs leading-relaxed">
+              <div class="text-[10px] uppercase tracking-wider text-primary font-semibold mb-1">
+                Agent Message
               </div>
-            </Show>
-            <Show when={props.agentText}>
-              <div>
-                <div class="text-[10px] uppercase tracking-wider text-primary mb-0.5">
-                  Agent Message Stream
+              <div class="whitespace-pre-wrap">{parsedStream().message}</div>
+            </div>
+          </Show>
+
+          <div class="relative">
+            <div
+              ref={streamRef}
+              onScroll={updateScrollState}
+              class="bg-base-200/80 border border-base-content/10 rounded-lg p-2.5 max-h-56 overflow-auto text-xs font-mono space-y-2"
+            >
+              <Show when={props.thoughtText}>
+                <div>
+                  <div class="text-[10px] uppercase tracking-wider text-secondary mb-0.5">
+                    Agent Reasoning Summary
+                  </div>
+                  <pre class="whitespace-pre-wrap opacity-80">{props.thoughtText}</pre>
                 </div>
-                <pre class="whitespace-pre-wrap">{props.agentText}</pre>
-              </div>
+              </Show>
+              <Show when={parsedStream().code || (!parsedStream().message && props.agentText)}>
+                <div>
+                  <div class="text-[10px] uppercase tracking-wider opacity-60 mb-0.5">
+                    Generated Code Stream
+                  </div>
+                  <pre class="whitespace-pre-wrap">
+                    {parsedStream().code ?? props.agentText}
+                  </pre>
+                </div>
+              </Show>
+            </div>
+            <Show when={!atBottom()}>
+              <button
+                type="button"
+                class="btn btn-xs btn-neutral shadow-md absolute bottom-2 right-3 opacity-90 hover:opacity-100"
+                onClick={jumpToBottom}
+              >
+                ↓ Jump to bottom
+              </button>
             </Show>
           </div>
-          <Show when={!atBottom()}>
-            <button
-              type="button"
-              class="btn btn-xs btn-neutral shadow-md absolute bottom-2 right-3 opacity-90 hover:opacity-100"
-              onClick={jumpToBottom}
-            >
-              ↓ Jump to bottom
-            </button>
-          </Show>
         </div>
       </Show>
 

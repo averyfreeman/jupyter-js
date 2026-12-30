@@ -10,6 +10,12 @@ import type { ChartCaptureHandle } from './lib/visualExporter';
 import { CodexRpcClient } from './lib/codexRpc';
 import { buildCodexConnectionUrl } from './lib/codexProxy';
 import {
+  buildPromptCacheKey,
+  loadCodexPrefs,
+  resolveModelAndEffort,
+  saveCodexPrefs,
+} from './lib/codexPrefs';
+import {
   deleteExperimentFromHistory,
   loadActiveDraft,
   loadHistory,
@@ -33,6 +39,7 @@ import {
 import { NOTEBOOK_PRESETS, type NotebookPreset } from './presets';
 import type {
   ApprovalDecision,
+  CodexModelInfo,
   ConnectionState,
   PendingApproval,
 } from './types/codex';
@@ -88,11 +95,19 @@ export const App: Component = () => {
   });
 
   // Codex app-server state
+  const initialPrefs = loadCodexPrefs();
   const [wsUrl, setWsUrl] = createSignal('ws://127.0.0.1:4500');
   const [useDevBridge, setUseDevBridge] = createSignal(false);
   const [connectionState, setConnectionState] =
     createSignal<ConnectionState>('disconnected');
   const [connectionMessage, setConnectionMessage] = createSignal('');
+  const [models, setModels] = createSignal<CodexModelInfo[]>([]);
+  const [selectedModel, setSelectedModel] = createSignal<string>(initialPrefs.model);
+  const [selectedEffort, setSelectedEffort] = createSignal<string>(initialPrefs.effort);
+  const [contextCacheEnabled, setContextCacheEnabled] = createSignal<boolean>(
+    initialPrefs.contextCacheEnabled,
+  );
+  const [cacheHitNotice, setCacheHitNotice] = createSignal('');
   const [streaming, setStreaming] = createSignal(false);
   const [thoughtText, setThoughtText] = createSignal('');
   const [agentText, setAgentText] = createSignal('');
@@ -104,6 +119,42 @@ export const App: Component = () => {
   let captureHandle: ChartCaptureHandle | undefined;
   let fileInputRef: HTMLInputElement | undefined;
   let rafHandle: number | null = null;
+  let lastThreadSyncedCode: string | null = null;
+  let pendingCacheKey: string | null = null;
+  const promptResponseCache = new Map<string, { thought: string; agent: string }>();
+
+  function persistCodexPrefs(
+    nextModel = selectedModel(),
+    nextEffort = selectedEffort(),
+    nextCache = contextCacheEnabled(),
+  ): void {
+    saveCodexPrefs({
+      model: nextModel,
+      effort: nextEffort,
+      contextCacheEnabled: nextCache,
+    });
+  }
+
+  function handleSelectModel(nextModel: string): void {
+    const resolved = resolveModelAndEffort(models(), {
+      model: nextModel,
+      effort: selectedEffort(),
+      contextCacheEnabled: contextCacheEnabled(),
+    });
+    setSelectedModel(resolved.model);
+    setSelectedEffort(resolved.effort);
+    persistCodexPrefs(resolved.model, resolved.effort, contextCacheEnabled());
+  }
+
+  function handleSelectEffort(nextEffort: string): void {
+    setSelectedEffort(nextEffort);
+    persistCodexPrefs(selectedModel(), nextEffort, contextCacheEnabled());
+  }
+
+  function handleToggleContextCache(enabled: boolean): void {
+    setContextCacheEnabled(enabled);
+    persistCodexPrefs(selectedModel(), selectedEffort(), enabled);
+  }
 
   function persistCurrentDraft(sourceId: string, nextCode: string, nextParams: ParamValues): void {
     saveActiveDraft({ sourceId, code: nextCode, params: nextParams });
@@ -286,6 +337,17 @@ export const App: Component = () => {
     });
     try {
       await codex.connect(targetUrl);
+      lastThreadSyncedCode = null;
+      try {
+        const fetched = await codex.listModels();
+        setModels(fetched);
+        const resolved = resolveModelAndEffort(fetched, loadCodexPrefs());
+        setSelectedModel(resolved.model);
+        setSelectedEffort(resolved.effort);
+        persistCodexPrefs(resolved.model, resolved.effort, contextCacheEnabled());
+      } catch {
+        // model/list optional if server disables it
+      }
     } catch (err) {
       setConnectionState('error');
       setConnectionMessage(err instanceof Error ? err.message : String(err));
@@ -294,21 +356,92 @@ export const App: Component = () => {
 
   function handleDisconnectCodex(): void {
     codex?.disconnect();
+    lastThreadSyncedCode = null;
     setStreaming(false);
   }
 
-  async function handleSubmitPrompt(prompt: string): Promise<void> {
+  function applyAgentResponse(fullMarkdown: string, promptLabel: string): void {
+    const extracted = extractCodeBlock(fullMarkdown);
+    if (!extracted) return;
+    lastThreadSyncedCode = extracted;
+    const nextSpecs = parseParamSpecs(extracted);
+    const nextValues = mergeParamValues(nextSpecs, paramValues());
+    const autoTitle =
+      promptLabel.slice(0, 52).trim() ||
+      `Agent Chart (${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})`;
+    const { saved, history: nextHistory } = saveExperimentToHistory({
+      title: autoTitle,
+      code: extracted,
+      params: nextValues,
+      prompt: promptLabel || undefined,
+      source: 'agent',
+    });
+    setHistory(nextHistory);
+    setActivePresetId('');
+    setActiveHistoryId(saved.id);
+    setCode(extracted);
+    setParamSpecs(nextSpecs);
+    setParamValues(nextValues);
+    persistCurrentDraft(`history:${saved.id}`, extracted, nextValues);
+    void executeCell(extracted, nextValues);
+    flashNotice(`Auto-saved "${saved.title}"`);
+  }
+
+  async function handleSubmitPrompt(prompt: string, forceIncludeCode = false): Promise<void> {
     if (!codex) return;
     setLastPrompt(prompt);
+    setCacheHitNotice('');
+
+    const current = code();
+    const cacheKey = buildPromptCacheKey({
+      prompt,
+      code: current,
+      model: selectedModel(),
+      effort: selectedEffort(),
+    });
+
+    if (contextCacheEnabled() && !forceIncludeCode) {
+      const cached = promptResponseCache.get(cacheKey);
+      if (cached) {
+        setThoughtText(cached.thought);
+        setAgentText(cached.agent);
+        setCacheHitNotice('Local cache hit');
+        applyAgentResponse(cached.agent, prompt);
+        return;
+      }
+    }
+
+    const codeChangedSinceLastTurn = current !== lastThreadSyncedCode;
+    const includeCode =
+      forceIncludeCode || !contextCacheEnabled() || codeChangedSinceLastTurn;
+
+    pendingCacheKey = cacheKey;
     setThoughtText('');
     setAgentText('');
     setStreaming(true);
     try {
-      await codex.sendPrompt(prompt, code() || undefined);
+      await codex.sendPrompt(prompt, {
+        currentCode: current || undefined,
+        includeCode,
+        model: selectedModel() || undefined,
+        effort: selectedEffort() || undefined,
+        summary: 'concise',
+      });
+      if (includeCode && current) {
+        lastThreadSyncedCode = current;
+      }
     } catch (err) {
       setStreaming(false);
+      pendingCacheKey = null;
       setConnectionMessage(err instanceof Error ? err.message : String(err));
     }
+  }
+
+  function handleAskCodexFix(): void {
+    const err = error();
+    if (!err) return;
+    const fixPrompt = `The previous cell failed with a ${err.kind} error: "${err.message}". Please fix the TypeScript cell so it exports a synchronous \`export function render(params)\` returning a valid JSON-serializable ECharts option while preserving all data.`;
+    void handleSubmitPrompt(fixPrompt, true);
   }
 
   function handleApprovalDecision(decision: ApprovalDecision): void {
@@ -334,30 +467,15 @@ export const App: Component = () => {
       },
       onTurnCompleted: () => {
         setStreaming(false);
-        const extracted = extractCodeBlock(agentText());
-        if (extracted) {
-          const nextSpecs = parseParamSpecs(extracted);
-          const nextValues = mergeParamValues(nextSpecs, paramValues());
-          const autoTitle =
-            lastPrompt().slice(0, 52).trim() ||
-            `Agent Chart (${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})`;
-          const { saved, history: nextHistory } = saveExperimentToHistory({
-            title: autoTitle,
-            code: extracted,
-            params: nextValues,
-            prompt: lastPrompt() || undefined,
-            source: 'agent',
+        const fullText = agentText();
+        if (pendingCacheKey && contextCacheEnabled() && fullText) {
+          promptResponseCache.set(pendingCacheKey, {
+            thought: thoughtText(),
+            agent: fullText,
           });
-          setHistory(nextHistory);
-          setActivePresetId('');
-          setActiveHistoryId(saved.id);
-          setCode(extracted);
-          setParamSpecs(nextSpecs);
-          setParamValues(nextValues);
-          persistCurrentDraft(`history:${saved.id}`, extracted, nextValues);
-          void executeCell(extracted, nextValues);
-          flashNotice(`Auto-saved "${saved.title}"`);
         }
+        pendingCacheKey = null;
+        applyAgentResponse(fullText, lastPrompt());
       },
       onApprovalRequest: (approval) => {
         setApprovalQueue((prev) => [...prev, approval]);
@@ -596,10 +714,21 @@ export const App: Component = () => {
             connectionMessage={connectionMessage()}
             onConnect={() => void handleConnectCodex()}
             onDisconnect={handleDisconnectCodex}
+            models={models()}
+            selectedModel={selectedModel()}
+            onSelectModel={handleSelectModel}
+            selectedEffort={selectedEffort()}
+            onSelectEffort={handleSelectEffort}
+            contextCacheEnabled={contextCacheEnabled()}
+            onToggleContextCache={handleToggleContextCache}
             streaming={streaming()}
             thoughtText={thoughtText()}
             agentText={agentText()}
+            lastPrompt={lastPrompt()}
+            cacheHitNotice={cacheHitNotice()}
+            sandboxError={error()}
             onSubmitPrompt={(p) => void handleSubmitPrompt(p)}
+            onAskCodexFix={handleAskCodexFix}
             onInterrupt={() => void codex?.interruptTurn()}
           />
         </AccordionSection>
