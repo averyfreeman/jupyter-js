@@ -1,4 +1,5 @@
-import { createSignal, For, onCleanup, onMount, type Component } from 'solid-js';
+import { createSignal, For, onCleanup, onMount, Show, type Component } from 'solid-js';
+import { AccordionSection } from './components/AccordionSection';
 import { AgentPromptBar } from './components/AgentPromptBar';
 import { ApprovalModal } from './components/ApprovalModal';
 import { CodeCell } from './components/CodeCell';
@@ -11,6 +12,12 @@ import {
   parseParamSpecs,
 } from './lib/paramParser';
 import { SandboxClient } from './lib/sandboxClient';
+import {
+  applyTheme,
+  getInitialTheme,
+  getNextThemeMode,
+  type ThemeMode,
+} from './lib/theme';
 import { NOTEBOOK_PRESETS, type NotebookPreset } from './presets';
 import type {
   ApprovalDecision,
@@ -23,6 +30,9 @@ import type { ChartPayload, SandboxErrorKind, SandboxStats } from './types/sandb
 export const App: Component = () => {
   const initialPreset = NOTEBOOK_PRESETS[0]!;
   const initialSpecs = parseParamSpecs(initialPreset.code);
+
+  // Theme state
+  const [themeMode, setThemeMode] = createSignal<ThemeMode>(getInitialTheme());
 
   // Notebook cell & sandbox state
   const [activePresetId, setActivePresetId] = createSignal<string>(initialPreset.id);
@@ -54,8 +64,22 @@ export const App: Component = () => {
   let codex: CodexRpcClient | undefined;
   let rafHandle: number | null = null;
 
+  function toggleTheme(): void {
+    const next = getNextThemeMode(themeMode());
+    setThemeMode(next);
+    applyTheme(next);
+  }
+
   async function executeCell(source = code(), values = paramValues()): Promise<void> {
     if (!sandbox) return;
+    if (!source.trim()) {
+      setPayload(null);
+      setError(null);
+      setLogs([]);
+      setStats(null);
+      return;
+    }
+
     setRunning(true);
     const result = await sandbox.run({ code: source, params: values });
     setRunning(false);
@@ -104,6 +128,13 @@ export const App: Component = () => {
     setParamSpecs(nextSpecs);
     setParamValues(defaults);
     setError(null);
+    setLogs([]);
+
+    if (preset.blank || !preset.code.trim()) {
+      setPayload(null);
+      setStats(null);
+      return;
+    }
     void executeCell(preset.code, defaults);
   }
 
@@ -134,7 +165,7 @@ export const App: Component = () => {
     setAgentText('');
     setStreaming(true);
     try {
-      await codex.sendPrompt(prompt, code());
+      await codex.sendPrompt(prompt, code() || undefined);
     } catch (err) {
       setStreaming(false);
       setConnectionMessage(err instanceof Error ? err.message : String(err));
@@ -149,6 +180,7 @@ export const App: Component = () => {
   }
 
   onMount(() => {
+    applyTheme(themeMode());
     sandbox = new SandboxClient({ watchdogMs: 2500 });
     codex = new CodexRpcClient({
       onStateChange: (state, msg) => {
@@ -192,8 +224,8 @@ export const App: Component = () => {
   });
 
   return (
-    <div class="h-screen flex flex-col bg-base-300 text-base-content overflow-hidden">
-      <header class="navbar bg-base-100 border-b border-base-content/10 min-h-12 px-4 gap-3">
+    <div class="min-h-screen flex flex-col bg-base-300 text-base-content overflow-x-auto overflow-y-auto">
+      <header class="navbar sticky top-0 z-20 bg-base-100/95 backdrop-blur border-b border-base-content/10 min-h-12 px-4 gap-3">
         <div class="flex items-center gap-2 shrink-0">
           <span class="font-bold tracking-tight text-primary text-base">jupyter-js</span>
           <span class="badge badge-outline badge-xs font-mono opacity-75">
@@ -206,7 +238,7 @@ export const App: Component = () => {
             {(preset) => (
               <button
                 type="button"
-                class={`btn btn-xs ${
+                class={`btn btn-xs shrink-0 ${
                   activePresetId() === preset.id ? 'btn-primary' : 'btn-ghost'
                 }`}
                 title={preset.subtitle}
@@ -217,48 +249,113 @@ export const App: Component = () => {
             )}
           </For>
         </div>
+
+        <button
+          type="button"
+          class="btn btn-ghost btn-xs gap-1 shrink-0 border border-base-content/15"
+          title="Switch light / dark color mode"
+          onClick={toggleTheme}
+        >
+          <span aria-hidden="true">{themeMode() === 'dark' ? '☀️' : '🌙'}</span>
+          <span class="hidden sm:inline text-xs">
+            {themeMode() === 'dark' ? 'Light' : 'Dark'}
+          </span>
+        </button>
       </header>
 
-      <AgentPromptBar
-        wsUrl={wsUrl()}
-        onWsUrlChange={setWsUrl}
-        useDevBridge={useDevBridge()}
-        onToggleDevBridge={setUseDevBridge}
-        connectionState={connectionState()}
-        connectionMessage={connectionMessage()}
-        onConnect={() => void handleConnectCodex()}
-        onDisconnect={handleDisconnectCodex}
-        streaming={streaming()}
-        thoughtText={thoughtText()}
-        agentText={agentText()}
-        onSubmitPrompt={(p) => void handleSubmitPrompt(p)}
-        onInterrupt={() => void codex?.interruptTurn()}
-      />
-
-      <main class="flex-1 min-h-0 p-3 grid grid-cols-1 lg:grid-cols-12 gap-3 overflow-hidden">
-        <section class="lg:col-span-5 flex flex-col gap-3 min-h-0">
-          <div class="flex-1 min-h-0">
-            <CodeCell
-              code={code()}
-              onChange={handleCodeChange}
-              onRun={() => void executeCell()}
-              running={running()}
-              stats={stats()}
-              error={error()}
-              logs={logs()}
-            />
-          </div>
+      <main class="flex-1 w-full max-w-7xl mx-auto p-4 flex flex-col gap-4 overflow-x-auto">
+        {/* 1. Top: Visualization + Parametric Controls (Open by default) */}
+        <AccordionSection
+          title="Visualization"
+          badge="ECharts 6"
+          badgeClass="badge-secondary"
+          defaultOpen={true}
+          headerRight={
+            <Show when={payload()?.kind === 'multi' && (payload() as { connect: boolean }).connect}>
+              <span class="badge badge-accent badge-outline badge-xs font-mono">
+                echarts.connect() linked
+              </span>
+            </Show>
+          }
+        >
+          <EChartCanvas
+            payload={payload()}
+            themeMode={themeMode()}
+            error={error()}
+          />
           <ParamControls
             specs={paramSpecs()}
             values={paramValues()}
             onChange={handleParamChange}
             onReset={handleResetParams}
           />
-        </section>
+        </AccordionSection>
 
-        <section class="lg:col-span-7 min-h-0">
-          <EChartCanvas payload={payload()} />
-        </section>
+        {/* 2. Middle: CodeMirror Editor (Collapsed by default) */}
+        <AccordionSection
+          title="Notebook Code Cell"
+          badge="TS"
+          badgeClass="badge-primary"
+          defaultOpen={false}
+          headerRight={
+            <>
+              <Show when={stats()}>
+                {(st) => (
+                  <span class="badge badge-ghost badge-xs font-mono">
+                    {st().cacheHit ? 'cached' : `ts ${st().transpileMs}ms`} · wasm {st().evalMs}ms
+                  </span>
+                )}
+              </Show>
+              <button
+                type="button"
+                class="btn btn-primary btn-xs gap-1"
+                disabled={running()}
+                onClick={() => void executeCell()}
+              >
+                <Show when={running()} fallback={<span>Run</span>}>
+                  <span class="loading loading-spinner loading-xs" />
+                  <span>Running</span>
+                </Show>
+                <kbd class="kbd kbd-xs bg-primary-content/20 text-primary-content border-none">
+                  ⇧↵
+                </kbd>
+              </button>
+            </>
+          }
+        >
+          <CodeCell
+            code={code()}
+            themeMode={themeMode()}
+            onChange={handleCodeChange}
+            onRun={() => void executeCell()}
+            error={error()}
+            logs={logs()}
+          />
+        </AccordionSection>
+
+        {/* 3. Bottom: Agent Prompt + Nested Compact Codex Setup (Open by default) */}
+        <AccordionSection
+          title="Agent Prompt"
+          badge="Codex"
+          badgeClass="badge-neutral"
+          defaultOpen={true}
+        >
+          <AgentPromptBar
+            wsUrl={wsUrl()}
+            onWsUrlChange={setWsUrl}
+            useDevBridge={useDevBridge()}
+            onToggleDevBridge={setUseDevBridge}
+            connectionState={connectionState()}
+            connectionMessage={connectionMessage()}
+            onConnect={() => void handleConnectCodex()}
+            onDisconnect={handleDisconnectCodex}
+            streaming={streaming()}
+            thoughtText={thoughtText()}
+            agentText={agentText()}
+            onSubmitPrompt={(p) => void handleSubmitPrompt(p)}
+            onInterrupt={() => void codex?.interruptTurn()}
+          />
+        </AccordionSection>
       </main>
 
       <ApprovalModal
