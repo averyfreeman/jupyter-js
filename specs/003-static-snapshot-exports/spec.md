@@ -4,9 +4,14 @@
 
 Provide a 100% client-side **Export Snapshot** workflow inside `jupyter-js` that freezes the currently rendered visualization frame (single chart, linked multi-chart, or active `timeline` frame) and exports it to standalone display or framework import formats with zero inference server dependency and no external parameter controls.
 
-## Supported Export Targets (Ranks 1–8)
+## Supported Export Targets
 
-### Standalone Display
+### Animated / Multi-Period Time Series (`v0.3.0`, auto-selected when `timeline` is active)
+- **Animated HTML5 (`.animated.html`):** Preserves full `baseOption.timeline` + all `options[]` periods with `autoPlay: true` and bundled GeoJSON maps.
+- **Animated WebM Video (`.webm`):** Steps through every `timeline` period and encodes a client-side WebM video via `canvas.captureStream()` + `MediaRecorder`.
+- **Multi-Period JSON (`.timeseries.json`):** Preserves all `options[]` periods alongside `code`, `params`, and `maps`.
+
+### Standalone Display (Single Frame)
 1. **PNG (2x) (`.png`):** High-DPI raster capture from live ECharts canvas(es); composites linked multi-charts side-by-side on the active Ocean Sunset background.
 2. **WebP (`.webp`):** Compact raster export composited via offscreen canvas `toBlob('image/webp', 0.92)`.
 3. **Standalone HTML5 (`.html`):** Single self-contained HTML file with Ocean Sunset surface styling, baked frozen `EChartsOption` JSON, referenced GeoJSON `maps`, commented `code` + `params` provenance, and ECharts CDN `<script>`.

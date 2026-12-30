@@ -2,7 +2,7 @@
 
 ![jupyter-js interactive computational notebook hero](assets/hero.png)
 
-Browser-native, real-time interactive computational notebook (`v0.2.0`) built with **Vite 8**, **SolidJS**, **Tailwind CSS v4 + DaisyUI v5** (Ocean Sunset light & dark themes + Earthy Forest controls), **CodeMirror 6**, **Apache ECharts 6**, **QuickJS WebAssembly** (isolated inside a Web Worker), and a **Codex App-Server v2 JSON-RPC 2.0** client.
+Browser-native, real-time interactive computational notebook (`v0.3.0`) built with **Vite 8**, **SolidJS**, **Tailwind CSS v4 + DaisyUI v5** (Ocean Sunset light & dark themes + Earthy Forest controls), **CodeMirror 6**, **Apache ECharts 6**, **QuickJS WebAssembly** (isolated inside a Web Worker), and a **Codex App-Server v2 JSON-RPC 2.0** client.
 
 ## Quick Start
 
@@ -21,12 +21,13 @@ Four starter presets are available immediately offline:
 
 Press **`Shift+Enter`** inside the CodeMirror 6 editor to execute edits immediately. Cells can return any ECharts 6 chart option and can also register custom GeoJSON maps dynamically via `{ option, maps: { 'my-map': geoJson } }`.
 
-## Static Single-Frame Snapshot Exports
+## Static & Animated Time-Series Exports
 
-Use the **Export Snapshot** bar underneath the visualization controls to download or copy the current experiment frame **100% client-side** (no inference server required, no external sliders; active `timeline` frame is frozen automatically and referenced GeoJSON maps are bundled):
+Expand the **Export Snapshot** section to download or copy the current experiment **100% client-side** (no inference server required, no external sliders; referenced GeoJSON maps are bundled automatically):
 
-- **Standalone Display:** `PNG Image (2x)`, `WebP Image`, `SVG Vector`, `Standalone HTML5 (.html)`
-- **Code / Framework Import:** `JSON Snapshot (.json)`, `SolidJS Component (.tsx)`, `React / Preact Component (.tsx)`, `Astro Component (.astro)`, `Next.js Client Component (.tsx)` (`'use client'` + SSR-safe dynamic ECharts import)
+- **Animated / Multi-Period Time Series** *(default automatically when a `timeline` chart is active)*: `Animated HTML5 (.html)` (`autoPlay: true`), `Animated WebM Video (.webm)` (recorded client-side via `MediaRecorder`), `Multi-Period JSON (.json)` (preserves all `options[]` periods + `code`)
+- **Standalone Display (Single Frame):** `PNG Image (2x)`, `WebP Image`, `SVG Vector`, `Standalone HTML5 (.html)`
+- **Code / Framework Import (Single Frame):** `JSON Snapshot (.json)`, `SolidJS Component (.tsx)`, `React / Preact Component (.tsx)`, `Astro Component (.astro)`, `Next.js Client Component (.tsx)` (`'use client'` + SSR-safe dynamic ECharts import)
 
 ## Connecting to `codex app-server`
 
