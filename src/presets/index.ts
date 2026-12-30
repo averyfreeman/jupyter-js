@@ -3,13 +3,14 @@ export interface NotebookPreset {
   title: string;
   subtitle: string;
   code: string;
+  blank?: boolean;
 }
 
-const PRESET_PARAMETRIC_SIGNAL = `// @param frequency: number = 2.2 [0.5..8, step=0.1]
-// @param amplitude: number = 1.6 [0.2..4, step=0.1]
-// @param noise: number = 0.25 [0..1.5, step=0.05]
-// @param phase: number = 0 [0..6.28, step=0.1]
-// @param showEnvelope: boolean = true
+const PRESET_PARAMETRIC_SIGNAL = `// @param frequency: number = 2.2 [0.5..8, step=0.1] "Signal Frequency (Hz)"
+// @param amplitude: number = 1.6 [0.2..4, step=0.1] "Wave Amplitude"
+// @param noise: number = 0.25 [0..1.5, step=0.05] "Noise Floor"
+// @param phase: number = 0 [0..6.28, step=0.1] "Phase Shift (rad)"
+// @param showEnvelope: boolean = true "Show Decay Envelope"
 
 export function render(params: Record<string, any>) {
   const freq = Number(params.frequency ?? 2.2);
@@ -50,29 +51,19 @@ export function render(params: Record<string, any>) {
       subtext: 'f=' + freq.toFixed(1) + 'Hz  A=' + amp.toFixed(1) + '  noise=' + noise.toFixed(2),
       left: 12,
       top: 8,
-      textStyle: { color: '#e2e8f0', fontSize: 14 },
-      subtextStyle: { color: '#94a3b8', fontSize: 11 },
     },
     tooltip: { trigger: 'axis' },
-    legend: {
-      top: 10,
-      right: 12,
-      textStyle: { color: '#cbd5e1', fontSize: 11 },
-    },
+    legend: { top: 10, right: 12 },
     grid: { left: 46, right: 20, top: 60, bottom: 38 },
     dataZoom: [{ type: 'inside' }],
     xAxis: {
       type: 'category',
       data: xs.map((x: number) => x.toFixed(2)),
-      axisLabel: { color: '#94a3b8' },
-      axisLine: { lineStyle: { color: '#334155' } },
     },
     yAxis: {
       type: 'value',
       min: -5,
       max: 5,
-      axisLabel: { color: '#94a3b8' },
-      splitLine: { lineStyle: { color: '#1e293b' } },
     },
     series: [
       {
@@ -80,8 +71,8 @@ export function render(params: Record<string, any>) {
         type: 'line',
         smooth: true,
         showSymbol: false,
-        lineStyle: { width: 2.5, color: '#38bdf8' },
-        areaStyle: { color: 'rgba(56, 189, 248, 0.14)' },
+        lineStyle: { width: 2.5, color: '#ff7700' },
+        areaStyle: { color: 'rgba(255, 119, 0, 0.16)' },
         data: signal,
       },
       ...(showEnvelope
@@ -90,14 +81,14 @@ export function render(params: Record<string, any>) {
               name: '+Envelope',
               type: 'line',
               showSymbol: false,
-              lineStyle: { width: 1.5, type: 'dashed', color: '#f59e0b' },
+              lineStyle: { width: 1.5, type: 'dashed', color: '#00afb5' },
               data: upperEnv,
             },
             {
               name: '-Envelope',
               type: 'line',
               showSymbol: false,
-              lineStyle: { width: 1.5, type: 'dashed', color: '#f59e0b' },
+              lineStyle: { width: 1.5, type: 'dashed', color: '#00afb5' },
               data: lowerEnv,
             },
           ]
@@ -111,25 +102,21 @@ export function render(params: Record<string, any>) {
       text: 'Energy Distribution (Linked)',
       left: 'center',
       top: 8,
-      textStyle: { color: '#e2e8f0', fontSize: 14 },
     },
     tooltip: { trigger: 'item', formatter: '{b}: {c} ({d}%)' },
-    legend: {
-      bottom: 8,
-      textStyle: { color: '#cbd5e1', fontSize: 11 },
-    },
+    legend: { bottom: 8 },
     series: [
       {
         name: 'Energy',
         type: 'pie',
         radius: ['42%', '70%'],
         center: ['50%', '52%'],
-        itemStyle: { borderRadius: 6, borderColor: '#0f172a', borderWidth: 2 },
-        label: { color: '#e2e8f0', formatter: '{b}\\n{d}%' },
+        itemStyle: { borderRadius: 6, borderWidth: 2 },
+        label: { formatter: '{b}\\n{d}%' },
         data: [
-          { value: Number(positiveEnergy.toFixed(2)), name: 'Positive Half-Wave', itemStyle: { color: '#38bdf8' } },
-          { value: Number(negativeEnergy.toFixed(2)), name: 'Negative Half-Wave', itemStyle: { color: '#818cf8' } },
-          { value: Number(noiseEnergy.toFixed(2)), name: 'Noise Floor', itemStyle: { color: '#f43f5e' } },
+          { value: Number(positiveEnergy.toFixed(2)), name: 'Positive Half-Wave', itemStyle: { color: '#ff7700' } },
+          { value: Number(negativeEnergy.toFixed(2)), name: 'Negative Half-Wave', itemStyle: { color: '#00afb5' } },
+          { value: Number(noiseEnergy.toFixed(2)), name: 'Noise Floor', itemStyle: { color: '#a30000' } },
         ],
       },
     ],
@@ -142,24 +129,39 @@ export function render(params: Record<string, any>) {
 }
 `;
 
-const PRESET_GEOSPATIAL_TIMELINE = `// @param growthRate: number = 1.18 [0.8..1.6, step=0.02]
-// @param playSpeed: number = 1400 [400..3000, step=100]
-// @param metric: select = "Clean Compute (GW)" ["Clean Compute (GW)", "Grid Storage (TWh)", "Fiber Capacity (Tbps)"]
+const PRESET_GEOSPATIAL_TIMELINE = `// @param regionScope: select = "World" ["World", "United States"] "Map Region"
+// @param growthRate: number = 1.18 [0.8..1.6, step=0.02] "Annual Growth Rate"
+// @param playSpeed: number = 1400 [400..3000, step=100] "Timeline Speed (ms)"
+// @param metric: select = "Clean Compute (GW)" ["Clean Compute (GW)", "Grid Storage (TWh)", "Fiber Capacity (Tbps)"] "Regional Metric"
 
 export function render(params: Record<string, any>) {
+  const scope = String(params.regionScope ?? 'World');
   const growth = Number(params.growthRate ?? 1.18);
   const playSpeed = Number(params.playSpeed ?? 1400);
   const metric = String(params.metric ?? 'Clean Compute (GW)');
 
+  const isUsa = scope === 'United States';
+  const mapName = isUsa ? 'usa' : 'world-regions';
   const years = ['2021', '2022', '2023', '2024', '2025', '2026'];
-  const hubs = [
-    { name: 'North America', coord: [-100, 44], base: 42 },
-    { name: 'South America', coord: [-60, -16], base: 18 },
-    { name: 'Europe', coord: [15, 52], base: 38 },
-    { name: 'Africa', coord: [20, 4], base: 14 },
-    { name: 'Asia', coord: [96, 38], base: 52 },
-    { name: 'Oceania', coord: [136, -24], base: 16 },
-  ];
+
+  const hubs = isUsa
+    ? [
+        { name: 'Pacific NW', coord: [-120.5, 45.5], base: 24 },
+        { name: 'California & SW', coord: [-115.5, 35.5], base: 48 },
+        { name: 'Mountain West', coord: [-108.5, 42.5], base: 19 },
+        { name: 'Plains & Texas', coord: [-98.5, 34.5], base: 44 },
+        { name: 'Midwest', coord: [-87.5, 42.5], base: 34 },
+        { name: 'Southeast', coord: [-84.0, 32.5], base: 36 },
+        { name: 'Northeast', coord: [-74.5, 41.8], base: 46 },
+      ]
+    : [
+        { name: 'North America', coord: [-100, 44], base: 42 },
+        { name: 'South America', coord: [-60, -16], base: 18 },
+        { name: 'Europe', coord: [15, 52], base: 38 },
+        { name: 'Africa', coord: [20, 4], base: 14 },
+        { name: 'Asia', coord: [96, 38], base: 52 },
+        { name: 'Oceania', coord: [136, -24], base: 16 },
+      ];
 
   const metricMultiplier =
     metric === 'Grid Storage (TWh)' ? 1.35 : metric === 'Fiber Capacity (Tbps)' ? 2.1 : 1.0;
@@ -177,12 +179,10 @@ export function render(params: Record<string, any>) {
 
     return {
       title: {
-        text: metric + ' — ' + year,
+        text: metric + ' (' + scope + ') — ' + year,
         subtext: 'Offline GeoJSON + ECharts native timeline',
         left: 16,
         top: 10,
-        textStyle: { color: '#e2e8f0', fontSize: 15 },
-        subtextStyle: { color: '#94a3b8', fontSize: 11 },
       },
       series: [
         {
@@ -194,10 +194,9 @@ export function render(params: Record<string, any>) {
             show: true,
             position: 'right',
             formatter: '{b}',
-            color: '#e2e8f0',
             fontSize: 11,
           },
-          itemStyle: { color: '#22d3ee', shadowBlur: 10, shadowColor: '#06b6d4' },
+          itemStyle: { color: '#ff7700', shadowBlur: 10, shadowColor: '#efd28d' },
           data: scatterData,
         },
       ],
@@ -219,24 +218,22 @@ export function render(params: Record<string, any>) {
         left: '10%',
         right: '10%',
         data: years,
-        label: { color: '#cbd5e1' },
-        lineStyle: { color: '#475569' },
-        controlStyle: { color: '#38bdf8', borderColor: '#38bdf8' },
-        checkpointStyle: { color: '#22d3ee', borderColor: '#0e7490' },
+        lineStyle: { color: '#00afb5' },
+        controlStyle: { color: '#ff7700', borderColor: '#ff7700' },
+        checkpointStyle: { color: '#ff7700', borderColor: '#efd28d' },
       },
       geo: {
-        map: 'world-regions',
+        map: mapName,
         roam: true,
         zoom: 1.15,
-        center: [12, 16],
+        center: isUsa ? [-96, 38] : [12, 16],
         itemStyle: {
-          areaColor: '#1e293b',
-          borderColor: '#475569',
+          areaColor: '#004777',
+          borderColor: '#00afb5',
           borderWidth: 1,
         },
         emphasis: {
-          itemStyle: { areaColor: '#334155' },
-          label: { color: '#f8fafc' },
+          itemStyle: { areaColor: '#0a5e96' },
         },
       },
       series: [{ type: 'effectScatter', coordinateSystem: 'geo', data: [] }],
@@ -246,11 +243,11 @@ export function render(params: Record<string, any>) {
 }
 `;
 
-const PRESET_INFINITE_LOOP = `// @param triggerHang: boolean = true
-// @param safeBars: number = 6 [3..12, step=1]
+const PRESET_INFINITE_LOOP = `// @param triggerHang: boolean = false "Trigger Infinite Loop"
+// @param safeBars: number = 6 [3..12, step=1] "Healthy Node Count"
 
 export function render(params: Record<string, any>) {
-  const triggerHang = Boolean(params.triggerHang ?? true);
+  const triggerHang = Boolean(params.triggerHang ?? false);
   const safeBars = Math.floor(Number(params.safeBars ?? 6));
 
   if (triggerHang) {
@@ -267,31 +264,26 @@ export function render(params: Record<string, any>) {
   return {
     backgroundColor: 'transparent',
     title: {
-      text: 'Sandbox Recovered — Safe Execution Mode',
-      subtext: 'Toggle triggerHang back on to re-test interrupt/watchdog safety',
+      text: 'Sandbox Healthy — Ready to Test Recovery',
+      subtext: 'Flip "Trigger Infinite Loop" on to test the 1500ms QuickJS interrupt & watchdog',
       left: 14,
       top: 10,
-      textStyle: { color: '#34d399', fontSize: 15 },
-      subtextStyle: { color: '#94a3b8', fontSize: 11 },
     },
     tooltip: { trigger: 'axis' },
     grid: { left: 48, right: 24, top: 68, bottom: 36 },
     xAxis: {
       type: 'category',
       data: labels,
-      axisLabel: { color: '#cbd5e1' },
     },
     yAxis: {
       type: 'value',
-      axisLabel: { color: '#94a3b8' },
-      splitLine: { lineStyle: { color: '#1e293b' } },
     },
     series: [
       {
         name: 'Health Score',
         type: 'bar',
         data: values,
-        itemStyle: { color: '#34d399', borderRadius: [6, 6, 0, 0] },
+        itemStyle: { color: '#00afb5', borderRadius: [6, 6, 0, 0] },
       },
     ],
   };
@@ -308,7 +300,7 @@ export const NOTEBOOK_PRESETS: NotebookPreset[] = [
   {
     id: 'geo-timeline',
     title: 'Geospatial Time Series',
-    subtitle: 'Offline GeoJSON + timeline',
+    subtitle: 'World & US GeoJSON + timeline',
     code: PRESET_GEOSPATIAL_TIMELINE,
   },
   {
@@ -316,5 +308,12 @@ export const NOTEBOOK_PRESETS: NotebookPreset[] = [
     title: 'Infinite Loop Safety',
     subtitle: 'WASM interrupt + watchdog',
     code: PRESET_INFINITE_LOOP,
+  },
+  {
+    id: 'blank',
+    title: 'Blank Canvas',
+    subtitle: 'Empty notebook before calculation',
+    code: '',
+    blank: true,
   },
 ];
