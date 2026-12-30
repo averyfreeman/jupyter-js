@@ -15,9 +15,22 @@ export function slugifyFilename(raw: string): string {
   return cleaned || 'jupyter-js-snapshot';
 }
 
+export function readTimelineCurrentIndex(option: EChartsOptionRecord): number {
+  const base = option.baseOption;
+  if (!base || typeof base !== 'object' || Array.isArray(base)) return 0;
+  const tl = (base as Record<string, unknown>).timeline;
+  if (tl && typeof tl === 'object' && !Array.isArray(tl)) {
+    const idx = (tl as { currentIndex?: unknown }).currentIndex;
+    if (typeof idx === 'number' && Number.isFinite(idx) && idx >= 0) {
+      return Math.floor(idx);
+    }
+  }
+  return 0;
+}
+
 export function collapseTimelineFrame(
   option: EChartsOptionRecord,
-  activeIndex = 0,
+  activeIndex?: number,
 ): EChartsOptionRecord {
   const base = option.baseOption;
   const frames = option.options;
@@ -31,7 +44,8 @@ export function collapseTimelineFrame(
     return option;
   }
 
-  const clampedIndex = Math.max(0, Math.min(frames.length - 1, Math.floor(activeIndex)));
+  const resolvedIndex = activeIndex ?? readTimelineCurrentIndex(option);
+  const clampedIndex = Math.max(0, Math.min(frames.length - 1, Math.floor(resolvedIndex)));
   const frame = frames[clampedIndex];
   const baseRecord = { ...(base as EChartsOptionRecord) };
   delete baseRecord.timeline;
@@ -95,13 +109,25 @@ function collectReferencedMapNames(options: EChartsOptionRecord[]): Set<string> 
 
 function extractTitle(charts: EChartsOptionRecord[], fallback?: string): string {
   for (const chart of charts) {
-    if (
-      chart.title &&
-      typeof chart.title === 'object' &&
-      !Array.isArray(chart.title) &&
-      typeof (chart.title as { text?: unknown }).text === 'string'
+    const t = chart.title;
+    if (Array.isArray(t)) {
+      for (const item of t) {
+        if (
+          item &&
+          typeof item === 'object' &&
+          typeof (item as { text?: unknown }).text === 'string' &&
+          (item as { text: string }).text.trim()
+        ) {
+          return (item as { text: string }).text.trim();
+        }
+      }
+    } else if (
+      t &&
+      typeof t === 'object' &&
+      typeof (t as { text?: unknown }).text === 'string' &&
+      (t as { text: string }).text.trim()
     ) {
-      return (chart.title as { text: string }).text;
+      return (t as { text: string }).text.trim();
     }
   }
   return fallback || 'jupyter-js Snapshot';
@@ -114,7 +140,7 @@ export function freezeSnapshot(input: FreezeInput): FrozenSnapshot {
       : [input.payload.option];
 
   const charts = rawCharts.map((opt) => {
-    const collapsed = collapseTimelineFrame(opt, input.activeTimelineIndex ?? 0);
+    const collapsed = collapseTimelineFrame(opt, input.activeTimelineIndex);
     return applyChartThemeDefaults(collapsed, input.themeMode);
   });
 

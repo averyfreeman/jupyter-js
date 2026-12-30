@@ -1,4 +1,4 @@
-import { createSignal, Show, type Component } from 'solid-js';
+import { createEffect, createSignal, Show, type Component } from 'solid-js';
 import type { ConnectionState } from '../types/codex';
 
 export interface AgentPromptBarProps {
@@ -21,6 +21,34 @@ export const AgentPromptBar: Component<AgentPromptBarProps> = (props) => {
   const [prompt, setPrompt] = createSignal('');
   const [drawerOpen, setDrawerOpen] = createSignal(false);
   const [setupOpen, setSetupOpen] = createSignal(false);
+  const [atBottom, setAtBottom] = createSignal(true);
+  let streamRef: HTMLDivElement | undefined;
+
+  function updateScrollState(): void {
+    if (!streamRef) return;
+    const distance =
+      streamRef.scrollHeight - streamRef.scrollTop - streamRef.clientHeight;
+    setAtBottom(distance < 24);
+  }
+
+  function jumpToBottom(): void {
+    if (!streamRef) return;
+    streamRef.scrollTop = streamRef.scrollHeight;
+    setAtBottom(true);
+  }
+
+  createEffect(() => {
+    // Track streamed chunks and auto-scroll if the user is at the bottom
+    void props.thoughtText;
+    void props.agentText;
+    if (drawerOpen() && streamRef) {
+      if (atBottom()) {
+        streamRef.scrollTop = streamRef.scrollHeight;
+      } else {
+        updateScrollState();
+      }
+    }
+  });
 
   function submit(): void {
     const text = prompt().trim();
@@ -104,22 +132,37 @@ export const AgentPromptBar: Component<AgentPromptBarProps> = (props) => {
       </div>
 
       <Show when={drawerOpen() && (props.thoughtText || props.agentText)}>
-        <div class="bg-base-200/80 border border-base-content/10 rounded-lg p-2.5 max-h-48 overflow-auto text-xs font-mono space-y-2">
-          <Show when={props.thoughtText}>
-            <div>
-              <div class="text-[10px] uppercase tracking-wider text-secondary mb-0.5">
-                Agent Reasoning
+        <div class="relative">
+          <div
+            ref={streamRef}
+            onScroll={updateScrollState}
+            class="bg-base-200/80 border border-base-content/10 rounded-lg p-2.5 max-h-56 overflow-auto text-xs font-mono space-y-2"
+          >
+            <Show when={props.thoughtText}>
+              <div>
+                <div class="text-[10px] uppercase tracking-wider text-secondary mb-0.5">
+                  Agent Reasoning
+                </div>
+                <pre class="whitespace-pre-wrap opacity-80">{props.thoughtText}</pre>
               </div>
-              <pre class="whitespace-pre-wrap opacity-80">{props.thoughtText}</pre>
-            </div>
-          </Show>
-          <Show when={props.agentText}>
-            <div>
-              <div class="text-[10px] uppercase tracking-wider text-primary mb-0.5">
-                Agent Message Stream
+            </Show>
+            <Show when={props.agentText}>
+              <div>
+                <div class="text-[10px] uppercase tracking-wider text-primary mb-0.5">
+                  Agent Message Stream
+                </div>
+                <pre class="whitespace-pre-wrap">{props.agentText}</pre>
               </div>
-              <pre class="whitespace-pre-wrap">{props.agentText}</pre>
-            </div>
+            </Show>
+          </div>
+          <Show when={!atBottom()}>
+            <button
+              type="button"
+              class="btn btn-xs btn-neutral shadow-md absolute bottom-2 right-3 opacity-90 hover:opacity-100"
+              onClick={jumpToBottom}
+            >
+              ↓ Jump to bottom
+            </button>
           </Show>
         </div>
       </Show>

@@ -182,11 +182,57 @@ export function getChartTopologyKey(payload: ChartPayload): string {
   return `single:${hasTimeline ? 'timeline' : 'std'}:${mapName || 'xy'}`;
 }
 
+export interface TimelineStatus {
+  hasTimeline: boolean;
+  playing: boolean;
+  index: number;
+  total: number;
+  label: string;
+}
+
+export function extractTimelineInfo(payload: ChartPayload | null): {
+  hasTimeline: boolean;
+  labels: string[];
+  initialIndex: number;
+  autoPlay: boolean;
+} {
+  if (!payload) return { hasTimeline: false, labels: [], initialIndex: 0, autoPlay: false };
+  const opts = payload.kind === 'multi' ? payload.charts : [payload.option];
+  for (const opt of opts) {
+    const base = opt.baseOption;
+    const frames = opt.options;
+    if (base && typeof base === 'object' && !Array.isArray(base) && Array.isArray(frames) && frames.length > 1) {
+      const tl = (base as Record<string, unknown>).timeline;
+      if (tl && typeof tl === 'object' && !Array.isArray(tl)) {
+        const tlRec = tl as { data?: unknown[]; currentIndex?: unknown; autoPlay?: unknown };
+        const labels = Array.isArray(tlRec.data)
+          ? tlRec.data.map((d) =>
+              typeof d === 'object' && d !== null && 'value' in d
+                ? String((d as { value: unknown }).value)
+                : String(d),
+            )
+          : frames.map((_, i) => String(i + 1));
+        const rawIdx = typeof tlRec.currentIndex === 'number' && Number.isFinite(tlRec.currentIndex)
+          ? Math.floor(tlRec.currentIndex)
+          : 0;
+        return {
+          hasTimeline: true,
+          labels,
+          initialIndex: Math.max(0, Math.min(frames.length - 1, rawIdx)),
+          autoPlay: Boolean(tlRec.autoPlay),
+        };
+      }
+    }
+  }
+  return { hasTimeline: false, labels: [], initialIndex: 0, autoPlay: false };
+}
+
 export interface EChartCanvasProps {
   payload: ChartPayload | null;
   themeMode: ThemeMode;
   error?: { kind: SandboxErrorKind; message: string } | null;
   onCaptureReady?: (handle: ChartCaptureHandle) => void;
+  onTimelineStatusChange?: (status: TimelineStatus) => void;
 }
 
 export const EChartCanvas: Component<EChartCanvasProps> = (props) => {
@@ -197,7 +243,20 @@ export const EChartCanvas: Component<EChartCanvasProps> = (props) => {
   let lastTopologyKey: string | null = null;
   let lastThemeMode: ThemeMode | null = null;
   let activeTimelineIndex = 0;
+  let timelinePlaying = false;
+  let timelineLabels: string[] = [];
+  let hasTimeline = false;
   const groupId = `nb-group-${Math.random().toString(36).slice(2, 8)}`;
+
+  function emitTimelineStatus(): void {
+    props.onTimelineStatusChange?.({
+      hasTimeline,
+      playing: timelinePlaying,
+      index: activeTimelineIndex,
+      total: timelineLabels.length,
+      label: timelineLabels[activeTimelineIndex] ?? '',
+    });
+  }
 
   function disposeInstances(): void {
     try {
@@ -250,6 +309,18 @@ export const EChartCanvas: Component<EChartCanvasProps> = (props) => {
           typeof (params as { currentIndex?: unknown }).currentIndex === 'number'
         ) {
           activeTimelineIndex = (params as { currentIndex: number }).currentIndex;
+          emitTimelineStatus();
+        }
+      });
+      chart.on('timelineplaychanged', (params: unknown) => {
+        if (
+          params &&
+          typeof params === 'object' &&
+          'playState' in params &&
+          typeof (params as { playState?: unknown }).playState === 'boolean'
+        ) {
+          timelinePlaying = (params as { playState: boolean }).playState;
+          emitTimelineStatus();
         }
       });
       if (connect && count > 1) {
@@ -275,6 +346,18 @@ export const EChartCanvas: Component<EChartCanvasProps> = (props) => {
             backgroundColor,
           }),
         ),
+      toggleTimelinePlay: () => {
+        if (!hasTimeline) return;
+        const nextPlay = !timelinePlaying;
+        timelinePlaying = nextPlay;
+        for (const inst of instances) {
+          inst.dispatchAction({
+            type: 'timelinePlayChange',
+            playState: nextPlay,
+          });
+        }
+        emitTimelineStatus();
+      },
     });
     if (containerRef && typeof ResizeObserver !== 'undefined') {
       resizeObserver = new ResizeObserver(() => {
@@ -294,16 +377,25 @@ export const EChartCanvas: Component<EChartCanvasProps> = (props) => {
     if (!payload) {
       disposeInstances();
       lastTopologyKey = null;
+      hasTimeline = false;
+      timelinePlaying = false;
+      timelineLabels = [];
+      activeTimelineIndex = 0;
+      emitTimelineStatus();
       return;
     }
 
     registerDynamicMaps(payload.maps);
 
+    const tlInfo = extractTimelineInfo(payload);
+    hasTimeline = tlInfo.hasTimeline;
+    timelineLabels = tlInfo.labels;
+    activeTimelineIndex = tlInfo.initialIndex;
+    timelinePlaying = tlInfo.autoPlay;
+    emitTimelineStatus();
+
     const topologyKey = getChartTopologyKey(payload);
     const topologyChanged = topologyKey !== lastTopologyKey || mode !== lastThemeMode;
-    if (topologyKey !== lastTopologyKey) {
-      activeTimelineIndex = 0;
-    }
     lastTopologyKey = topologyKey;
     lastThemeMode = mode;
 

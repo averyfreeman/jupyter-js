@@ -4,6 +4,7 @@ import type { FrozenSnapshot } from '../types/export';
 export interface ChartCaptureHandle {
   getActiveTimelineIndex: () => number;
   getChartDataUrls: (backgroundColor: string) => string[];
+  toggleTimelinePlay: () => void;
 }
 
 export function composeSvgStrings(

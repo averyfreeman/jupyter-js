@@ -5,7 +5,7 @@ import { ApprovalModal } from './components/ApprovalModal';
 import { CodeCell } from './components/CodeCell';
 import { ExportBar } from './components/ExportBar';
 import { ParamControls } from './components/ParamControls';
-import { EChartCanvas } from './components/EChartCanvas';
+import { EChartCanvas, type TimelineStatus } from './components/EChartCanvas';
 import type { ChartCaptureHandle } from './lib/visualExporter';
 import { CodexRpcClient } from './lib/codexRpc';
 import { buildCodexConnectionUrl } from './lib/codexProxy';
@@ -79,6 +79,13 @@ export const App: Component = () => {
   const [error, setError] = createSignal<{ kind: SandboxErrorKind; message: string } | null>(
     null,
   );
+  const [timelineStatus, setTimelineStatus] = createSignal<TimelineStatus>({
+    hasTimeline: false,
+    playing: false,
+    index: 0,
+    total: 0,
+    label: '',
+  });
 
   // Codex app-server state
   const [wsUrl, setWsUrl] = createSignal('ws://127.0.0.1:4500');
@@ -480,6 +487,25 @@ export const App: Component = () => {
         <AccordionSection
           title="Visualization"
           defaultOpen={true}
+          headerRight={
+            <Show when={timelineStatus().hasTimeline}>
+              <div class="flex items-center gap-2">
+                <Show when={timelineStatus().label}>
+                  <span class="badge badge-ghost badge-xs font-mono">
+                    {timelineStatus().label} · {timelineStatus().index + 1}/{timelineStatus().total}
+                  </span>
+                </Show>
+                <button
+                  type="button"
+                  class="btn btn-primary btn-xs gap-1"
+                  onClick={() => captureHandle?.toggleTimelinePlay()}
+                >
+                  <span aria-hidden="true">{timelineStatus().playing ? '⏸' : '▶'}</span>
+                  <span>{timelineStatus().playing ? 'Pause' : 'Play'}</span>
+                </button>
+              </div>
+            </Show>
+          }
         >
           <EChartCanvas
             payload={payload()}
@@ -488,6 +514,7 @@ export const App: Component = () => {
             onCaptureReady={(handle) => {
               captureHandle = handle;
             }}
+            onTimelineStatusChange={setTimelineStatus}
           />
           <ParamControls
             specs={paramSpecs()}
@@ -495,6 +522,13 @@ export const App: Component = () => {
             onChange={handleParamChange}
             onReset={handleResetParams}
           />
+        </AccordionSection>
+
+        {/* 1b. Collapsible Export Snapshot Section (Collapsed by default) */}
+        <AccordionSection
+          title="Export Snapshot"
+          defaultOpen={false}
+        >
           <ExportBar
             payload={payload()}
             themeMode={themeMode()}

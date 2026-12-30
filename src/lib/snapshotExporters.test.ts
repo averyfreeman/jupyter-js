@@ -47,6 +47,33 @@ describe('snapshotFreeze', () => {
     expect(snap.title).toBe('US Clean Compute');
     expect(snap.slug).toBe('us-clean-compute');
   });
+
+  it('respects baseOption.timeline.currentIndex and array title options when freezing', () => {
+    const snap = freezeSnapshot({
+      payload: {
+        kind: 'single',
+        option: {
+          baseOption: {
+            timeline: { data: ['1988', '1989', '1990'], currentIndex: 2 },
+            series: [{ type: 'map', data: [] }],
+          },
+          options: [
+            { title: [{ text: 'NAFTA Unemployment 1988' }], series: [{ data: [{ name: 'AL', value: 7.3 }] }] },
+            { title: [{ text: 'NAFTA Unemployment 1989' }], series: [{ data: [{ name: 'AL', value: 7.0 }] }] },
+            { title: [{ text: 'NAFTA Unemployment 1990' }], series: [{ data: [{ name: 'AL', value: 6.8 }] }] },
+          ],
+        },
+      },
+      themeMode: 'dark',
+      params: { startYear: 1990 },
+      code: 'export function render() { return {}; }',
+    });
+
+    expect(snap.title).toBe('NAFTA Unemployment 1990');
+    expect(snap.slug).toBe('nafta-unemployment-1990');
+    const series0 = (snap.charts[0]?.series as Array<{ data?: Array<{ value: number }> }>)[0];
+    expect(series0?.data?.[0]?.value).toBe(6.8);
+  });
 });
 
 describe('generateTextExport', () => {
