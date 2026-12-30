@@ -1,5 +1,7 @@
 # jupyter-js
 
+![jupyter-js interactive computational notebook hero](assets/hero.png)
+
 Browser-native, real-time interactive computational notebook built with **Vite 8**, **SolidJS**, **Tailwind CSS v4 + DaisyUI v5**, **CodeMirror 6**, **Apache ECharts 6**, **QuickJS WebAssembly** (isolated inside a Web Worker), and a **Codex App-Server v2 JSON-RPC 2.0** client.
 
 ## Quick Start
