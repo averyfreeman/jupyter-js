@@ -3,6 +3,7 @@ import {
   extractCodeBlock,
   mergeParamValues,
   parseParamSpecs,
+  splitAgentResponse,
 } from './paramParser';
 
 describe('parseParamSpecs', () => {
@@ -108,5 +109,26 @@ describe('extractCodeBlock', () => {
 
   it('returns null when no code block is present', () => {
     expect(extractCodeBlock('Just plain text without fences.')).toBeNull();
+  });
+
+  it('prefers the longest render block and splits conversational agent prose from code', () => {
+    const md = [
+      'I replaced unemployment rate with BEA per-capita income (1988–2003).',
+      '',
+      '```ts',
+      'const render = () => ({});',
+      '```',
+      '',
+      '```ts',
+      '// @param startYear: number = 1988 [1988..2003, step=1]',
+      'export function render(params: Record<string, any>) {',
+      '  return { title: { text: "Per-Capita Income " + params.startYear } };',
+      '}',
+      '```',
+    ].join('\n');
+
+    const { message, code } = splitAgentResponse(md);
+    expect(message).toBe('I replaced unemployment rate with BEA per-capita income (1988–2003).');
+    expect(code).toContain('Per-Capita Income');
   });
 });

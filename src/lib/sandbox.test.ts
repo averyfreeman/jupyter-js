@@ -125,6 +125,34 @@ describe('QuickJSSandboxCore', () => {
       expect(res.payload.option).toEqual({ geo: { map: 'custom' } });
     }
   });
+
+  it('reports exact diagnostics for missing render, undefined return, async render, and supports export const option', async () => {
+    const core = await QuickJSSandboxCore.create();
+
+    const noRender = core.execute({ code: 'const x = 1;', params: {} });
+    expect(noRender.ok).toBe(false);
+    if (!noRender.ok) expect(noRender.error).toContain('No render(params) function');
+
+    const undef = core.execute({ code: 'export function render() {}', params: {} });
+    expect(undef.ok).toBe(false);
+    if (!undef.ok) expect(undef.error).toContain('returned undefined');
+
+    const asyncRender = core.execute({
+      code: 'export async function render() { return {}; }',
+      params: {},
+    });
+    expect(asyncRender.ok).toBe(false);
+    if (!asyncRender.ok) expect(asyncRender.error).toContain('Promise');
+
+    const optExport = core.execute({
+      code: 'export const option = { title: { text: "Direct Option" } };',
+      params: {},
+    });
+    expect(optExport.ok).toBe(true);
+    if (optExport.ok && optExport.payload.kind === 'single') {
+      expect(optExport.payload.option.title).toEqual({ text: 'Direct Option' });
+    }
+  });
 });
 
 describe('SandboxClient watchdog', () => {

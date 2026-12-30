@@ -149,27 +149,57 @@ export function mergeParamValues(
 }
 
 const FENCE_RE = /```([a-zA-Z0-9_-]*)\r?\n([\s\S]*?)```/g;
+const UNCLOSED_FENCE_RE = /```([a-zA-Z0-9_-]*)\r?\n([\s\S]+)$/;
 const CODE_LANGS = new Set(['ts', 'typescript', 'tsx', 'js', 'javascript', 'jsx', '']);
 
 export function extractCodeBlock(markdown: string): string | null {
   const candidates: Array<{ lang: string; code: string }> = [];
+  let lastMatchedEnd = 0;
 
   for (const match of markdown.matchAll(FENCE_RE)) {
     const lang = (match[1] ?? '').toLowerCase();
     const code = (match[2] ?? '').trim();
+    lastMatchedEnd = (match.index ?? 0) + match[0].length;
     if (!code) continue;
     if (CODE_LANGS.has(lang)) {
       candidates.push({ lang, code });
     }
   }
 
+  // Also check for an unclosed trailing code fence (e.g., output truncated right before ```)
+  const remainder = markdown.slice(lastMatchedEnd);
+  const unclosed = UNCLOSED_FENCE_RE.exec(remainder);
+  if (unclosed) {
+    const lang = (unclosed[1] ?? '').toLowerCase();
+    const code = (unclosed[2] ?? '').trim();
+    if (code && CODE_LANGS.has(lang)) {
+      candidates.push({ lang, code });
+    }
+  }
+
   if (candidates.length === 0) return null;
 
-  const withRender = candidates.find((c) => /\bfunction\s+render\b|\brender\s*=/.test(c.code));
-  if (withRender) return withRender.code;
+  const withRender = candidates
+    .filter((c) => /\bfunction\s+render\b|\brender\s*=/.test(c.code))
+    .sort((a, b) => b.code.length - a.code.length);
+  if (withRender[0]) return withRender[0].code;
 
-  const tsCandidate = candidates.find(
-    (c) => c.lang === 'ts' || c.lang === 'typescript' || c.lang === 'tsx',
-  );
-  return (tsCandidate ?? candidates[0])?.code ?? null;
+  const tsCandidates = candidates
+    .filter((c) => c.lang === 'ts' || c.lang === 'typescript' || c.lang === 'tsx')
+    .sort((a, b) => b.code.length - a.code.length);
+  if (tsCandidates[0]) return tsCandidates[0].code;
+
+  candidates.sort((a, b) => b.code.length - a.code.length);
+  return candidates[0]?.code ?? null;
+}
+
+export function splitAgentResponse(markdown: string): {
+  message: string;
+  code: string | null;
+} {
+  const code = extractCodeBlock(markdown);
+  const withoutClosed = markdown.replace(FENCE_RE, '').trim();
+  const withoutUnclosed = withoutClosed.replace(UNCLOSED_FENCE_RE, '').trim();
+  const message = withoutUnclosed.replace(/\n{3,}/g, '\n\n').trim();
+  return { message, code };
 }

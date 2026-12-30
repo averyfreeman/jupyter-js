@@ -204,22 +204,42 @@ const datasets = Object.freeze(JSON.parse(__DATASETS_JSON__));
 const exports = {};
 const module = { exports };
 let __cellReturn;
+let __foundEntry = false;
 (function (exports, module, params, datasets) {
 ${transpiledJs}
   if (typeof exports.render === 'function') {
+    __foundEntry = true;
     __cellReturn = exports.render(params, datasets);
   } else if (typeof module.exports === 'function') {
+    __foundEntry = true;
     __cellReturn = module.exports(params, datasets);
   } else if (typeof exports.default === 'function') {
+    __foundEntry = true;
     __cellReturn = exports.default(params, datasets);
   } else if (typeof render === 'function') {
+    __foundEntry = true;
     __cellReturn = render(params, datasets);
+  } else if (exports.option && typeof exports.option === 'object') {
+    __foundEntry = true;
+    __cellReturn = exports.option;
   } else if (exports.default && typeof exports.default === 'object') {
+    __foundEntry = true;
     __cellReturn = exports.default;
   } else if (module.exports && Object.keys(module.exports).length > 0) {
+    __foundEntry = true;
     __cellReturn = module.exports;
   }
 })(exports, module, params, datasets);
+if (!__foundEntry) {
+  const keys = Object.keys(exports);
+  throw new Error('No render(params) function or option export found' + (keys.length ? ' (exports: ' + keys.join(', ') + ')' : '') + '.');
+}
+if (__cellReturn && typeof __cellReturn.then === 'function') {
+  throw new Error('render(params) returned a Promise; async render() is not supported in synchronous QuickJS.');
+}
+if (__cellReturn === undefined) {
+  throw new Error('render(params) returned undefined instead of an ECharts option object.');
+}
 JSON.stringify(__cellReturn);
 `;
 
