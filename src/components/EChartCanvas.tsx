@@ -358,6 +358,55 @@ export const EChartCanvas: Component<EChartCanvasProps> = (props) => {
         }
         emitTimelineStatus();
       },
+      captureTimelineFrames: async (backgroundColor: string) => {
+        if (!hasTimeline || timelineLabels.length === 0) {
+          return [
+            instances.map((inst) =>
+              inst.getDataURL({ type: 'png', pixelRatio: 1.5, backgroundColor }),
+            ),
+          ];
+        }
+
+        const wasPlaying = timelinePlaying;
+        const originalIndex = activeTimelineIndex;
+        if (wasPlaying) {
+          timelinePlaying = false;
+          for (const inst of instances) {
+            inst.dispatchAction({ type: 'timelinePlayChange', playState: false });
+          }
+        }
+
+        const waitPaint = () =>
+          new Promise<void>((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+          );
+
+        const captured: string[][] = [];
+        for (let i = 0; i < timelineLabels.length; i++) {
+          for (const inst of instances) {
+            inst.dispatchAction({ type: 'timelineChange', currentIndex: i });
+          }
+          await waitPaint();
+          captured.push(
+            instances.map((inst) =>
+              inst.getDataURL({ type: 'png', pixelRatio: 1.5, backgroundColor }),
+            ),
+          );
+        }
+
+        for (const inst of instances) {
+          inst.dispatchAction({ type: 'timelineChange', currentIndex: originalIndex });
+        }
+        activeTimelineIndex = originalIndex;
+        if (wasPlaying) {
+          timelinePlaying = true;
+          for (const inst of instances) {
+            inst.dispatchAction({ type: 'timelinePlayChange', playState: true });
+          }
+        }
+        emitTimelineStatus();
+        return captured;
+      },
     });
     if (containerRef && typeof ResizeObserver !== 'undefined') {
       resizeObserver = new ResizeObserver(() => {

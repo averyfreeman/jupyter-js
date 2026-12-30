@@ -4,9 +4,12 @@ import { composeSvgStrings, renderSnapshotToSvg } from './visualExporter';
 import { freezeSnapshot } from './snapshotFreeze';
 
 describe('visualExporter', () => {
-  it('exposes all 9 supported export formats across standalone and framework groups', () => {
+  it('exposes all 12 supported export formats across animated, standalone, and framework groups', () => {
     const ids = EXPORT_FORMATS.map((f) => f.id);
     expect(ids).toEqual([
+      'html-animated',
+      'webm',
+      'json-timeseries',
       'png',
       'webp',
       'svg',
