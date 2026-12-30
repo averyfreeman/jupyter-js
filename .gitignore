@@ -1,0 +1,15 @@
+# Dependencies & build output
+node_modules/
+dist/
+.pnpm-store/
+
+# Isolated worktrees & local agent runner state
+.worktrees/
+.bbq/
+.scratch/
+
+# OS & editor artifacts
+.DS_Store
+*.log
+.env
+.env.*
