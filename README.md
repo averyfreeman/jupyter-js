@@ -2,7 +2,7 @@
 
 ![jupyter-js interactive computational notebook hero](assets/hero.png)
 
-Browser-native, real-time interactive computational notebook (`v0.1.0`) built with **Vite 8**, **SolidJS**, **Tailwind CSS v4 + DaisyUI v5** (Ocean Sunset light & dark themes + Earthy Forest controls), **CodeMirror 6**, **Apache ECharts 6**, **QuickJS WebAssembly** (isolated inside a Web Worker), and a **Codex App-Server v2 JSON-RPC 2.0** client.
+Browser-native, real-time interactive computational notebook (`v0.1.2`) built with **Vite 8**, **SolidJS**, **Tailwind CSS v4 + DaisyUI v5** (Ocean Sunset light & dark themes + Earthy Forest controls), **CodeMirror 6**, **Apache ECharts 6**, **QuickJS WebAssembly** (isolated inside a Web Worker), and a **Codex App-Server v2 JSON-RPC 2.0** client.
 
 ## Quick Start
 
@@ -11,7 +11,7 @@ pnpm install
 pnpm dev
 ```
 
-Open the local Vite URL in Chrome. Use the top-right **Light / Dark** toggle to switch between Ocean Sunset themes, and expand/collapse any section (**Visualization**, **Notebook Code Cell**, **Agent Prompt**, and **Codex App-Server Connection**).
+Open the local Vite URL in Chrome. Use the top-bar **Presets** and **History** dropdowns (with **Save**, **Import `.json`**, **Delete**, and automatic browser draft persistence), toggle **Light / Dark** in the top right, click **▶ Play / ⏸ Pause** on any time-series visualization, and expand/collapse any section (**Visualization**, **Export Snapshot**, **Notebook Code Cell**, **Agent Prompt**, and **Codex App-Server Connection**).
 
 Four starter presets are available immediately offline:
 1. **Parametric Signal & Pie** — 60fps sliders updating a damped signal and linked pie chart (`echarts.connect()`).
