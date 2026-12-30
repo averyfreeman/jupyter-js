@@ -2,7 +2,7 @@
 
 ![jupyter-js interactive computational notebook hero](assets/hero.png)
 
-Browser-native, real-time interactive computational notebook (`v0.1.2`) built with **Vite 8**, **SolidJS**, **Tailwind CSS v4 + DaisyUI v5** (Ocean Sunset light & dark themes + Earthy Forest controls), **CodeMirror 6**, **Apache ECharts 6**, **QuickJS WebAssembly** (isolated inside a Web Worker), and a **Codex App-Server v2 JSON-RPC 2.0** client.
+Browser-native, real-time interactive computational notebook (`v0.2.0`) built with **Vite 8**, **SolidJS**, **Tailwind CSS v4 + DaisyUI v5** (Ocean Sunset light & dark themes + Earthy Forest controls), **CodeMirror 6**, **Apache ECharts 6**, **QuickJS WebAssembly** (isolated inside a Web Worker), and a **Codex App-Server v2 JSON-RPC 2.0** client.
 
 ## Quick Start
 
@@ -30,7 +30,7 @@ Use the **Export Snapshot** bar underneath the visualization controls to downloa
 
 ## Connecting to `codex app-server`
 
-Expand the compact **Codex App-Server Connection** accordion at the bottom of the **Agent Prompt** panel:
+Expand the compact **Codex App-Server Connection** accordion at the bottom of the **Agent Prompt** panel. Once connected, `jupyter-js` dynamically queries `model/list`, populates the **Model** and per-model **Reasoning** selectors (persisting your last-used choices in `localStorage`), enables **Context & Cache** by default, streams concise **Agent Message** summaries separately from the **Generated Code Stream**, and provides **↺ Reuse Last Prompt** and **Ask Codex to Fix Error** actions.
 
 ### Option A: Localhost WebSocket (works in `pnpm dev` & `pnpm preview`)
 Start a local Codex app-server listening on WebSocket:
