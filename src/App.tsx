@@ -3,8 +3,10 @@ import { AccordionSection } from './components/AccordionSection';
 import { AgentPromptBar } from './components/AgentPromptBar';
 import { ApprovalModal } from './components/ApprovalModal';
 import { CodeCell } from './components/CodeCell';
+import { ExportBar } from './components/ExportBar';
 import { ParamControls } from './components/ParamControls';
 import { EChartCanvas } from './components/EChartCanvas';
+import type { ChartCaptureHandle } from './lib/visualExporter';
 import { CodexRpcClient } from './lib/codexRpc';
 import {
   extractCodeBlock,
@@ -62,6 +64,7 @@ export const App: Component = () => {
 
   let sandbox: SandboxClient | undefined;
   let codex: CodexRpcClient | undefined;
+  let captureHandle: ChartCaptureHandle | undefined;
   let rafHandle: number | null = null;
 
   function toggleTheme(): void {
@@ -270,12 +273,22 @@ export const App: Component = () => {
             payload={payload()}
             themeMode={themeMode()}
             error={error()}
+            onCaptureReady={(handle) => {
+              captureHandle = handle;
+            }}
           />
           <ParamControls
             specs={paramSpecs()}
             values={paramValues()}
             onChange={handleParamChange}
             onReset={handleResetParams}
+          />
+          <ExportBar
+            payload={payload()}
+            themeMode={themeMode()}
+            params={paramValues()}
+            code={code()}
+            captureHandle={() => captureHandle}
           />
         </AccordionSection>
 
