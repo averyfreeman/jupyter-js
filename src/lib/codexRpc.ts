@@ -56,7 +56,7 @@ When asked to create or modify a visualization:
      - a plain ECharts \`EChartsOption\` JSON-serializable object, OR
      - \`{ connect: true, charts: [option1, option2] }\` for linked multi-chart views, OR
      - \`{ option, maps: { 'custom-map': geoJsonFeatureCollection } }\` to dynamically register custom GeoJSON maps.
-     Pre-registered offline GeoJSON maps available for \`geo.map\`: \`'world-regions'\` and \`'usa'\`.
+     Pre-registered offline GeoJSON maps available for \`geo.map\`: \`'world-regions'\` (6 continents) and \`'usa'\` (7 US macro-regions, NOT 50 individual state polygons). For 50-state visualizations, either plot state coordinates \`[lon, lat, value]\` via \`scatter\`/\`effectScatter\` on \`geo: { map: 'usa' }\` OR return \`{ option, maps: { 'us-states': geoJsonFeatureCollection } }\` with valid state polygons.
    - Uses ONLY pure ES2022 math/data transforms compatible with a QuickJS WASM sandbox (no DOM, no fetch, no imports, no setTimeout). Available global helpers: \`linspace(start, end, count)\`, \`clamp(v, min, max)\`, \`lerp(a, b, t)\`, \`seededRandom(seed)\`.
    - Never returns functions inside the ECharts option (use string formatters like '{b}: {c}') so the option serializes cleanly via JSON.stringify. Prefer the Ocean Sunset palette: #004777, #a30000, #ff7700, #efd28d, #00afb5.`;
 

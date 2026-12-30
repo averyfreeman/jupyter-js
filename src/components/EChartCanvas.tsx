@@ -14,31 +14,94 @@ import {
 import { USA_GEOJSON, USA_MAP_NAME } from '../data/usaRegionsGeoJson';
 
 let builtInMapsRegistered = false;
-const registeredDynamicMaps = new Set<string>();
 
-function ensureBuiltInMapsRegistered(): void {
+export function ensureBuiltInMapsRegistered(): void {
   if (builtInMapsRegistered) return;
   echarts.registerMap(
     WORLD_REGIONS_MAP_NAME,
     WORLD_REGIONS_GEOJSON as unknown as Parameters<typeof echarts.registerMap>[1],
   );
-  echarts.registerMap(
-    USA_MAP_NAME,
-    USA_GEOJSON as unknown as Parameters<typeof echarts.registerMap>[1],
-  );
+  const usaGeo = USA_GEOJSON as unknown as Parameters<typeof echarts.registerMap>[1];
+  echarts.registerMap(USA_MAP_NAME, usaGeo);
+  echarts.registerMap('USA', usaGeo);
+  echarts.registerMap('US', usaGeo);
   builtInMapsRegistered = true;
 }
 
-function registerDynamicMaps(maps?: Record<string, unknown>): void {
+export function isValidGeoJson(input: unknown): boolean {
+  if (typeof input === 'string') {
+    return input.trim().startsWith('<svg');
+  }
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    return false;
+  }
+  const rec = input as Record<string, unknown>;
+  if (rec.type === 'FeatureCollection') {
+    return Array.isArray(rec.features) && rec.features.length > 0;
+  }
+  return Array.isArray(rec.features) && rec.features.length > 0;
+}
+
+export function registerDynamicMaps(maps?: Record<string, unknown>): void {
   if (!maps) return;
   for (const [name, geoJson] of Object.entries(maps)) {
-    if (!geoJson || registeredDynamicMaps.has(name)) continue;
+    if (!name.trim()) continue;
+    if (!isValidGeoJson(geoJson)) {
+      throw new Error(
+        `Invalid GeoJSON provided for dynamic map "${name}". Expected a FeatureCollection with non-empty features.`,
+      );
+    }
     echarts.registerMap(
       name,
       geoJson as Parameters<typeof echarts.registerMap>[1],
     );
-    registeredDynamicMaps.add(name);
   }
+}
+
+function collectReferencedMapNames(option: EChartsOptionRecord): string[] {
+  const names = new Set<string>();
+  const inspect = (obj: unknown): void => {
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return;
+    const rec = obj as Record<string, unknown>;
+    const geoList = Array.isArray(rec.geo) ? rec.geo : rec.geo ? [rec.geo] : [];
+    for (const g of geoList) {
+      if (g && typeof g === 'object' && 'map' in g && typeof (g as { map?: unknown }).map === 'string') {
+        const m = (g as { map: string }).map.trim();
+        if (m) names.add(m);
+      }
+    }
+    const seriesList = Array.isArray(rec.series) ? rec.series : rec.series ? [rec.series] : [];
+    for (const s of seriesList) {
+      if (s && typeof s === 'object' && 'map' in s && typeof (s as { map?: unknown }).map === 'string') {
+        const m = (s as { map: string }).map.trim();
+        if (m) names.add(m);
+      }
+    }
+  };
+  inspect(option);
+  inspect(option.baseOption);
+  if (Array.isArray(option.options)) {
+    for (const frame of option.options) inspect(frame);
+  }
+  return Array.from(names);
+}
+
+function assertRegisteredMaps(option: EChartsOptionRecord): void {
+  for (const name of collectReferencedMapNames(option)) {
+    if (!echarts.getMap(name)) {
+      throw new Error(
+        `Map "${name}" is not registered. Use built-in 'world-regions' or 'usa', or return { option, maps: { '${name}': geoJsonFeatureCollection } }.`,
+      );
+    }
+  }
+}
+
+export function shouldUseNotMerge(opts: {
+  topologyChanged: boolean;
+  themeChanged: boolean;
+  codeRevisionChanged: boolean;
+}): boolean {
+  return opts.topologyChanged || opts.themeChanged || opts.codeRevisionChanged;
 }
 
 export function applyChartThemeDefaults(
@@ -172,14 +235,8 @@ export function getChartTopologyKey(payload: ChartPayload): string {
   const hasTimeline =
     typeof payload.option.baseOption === 'object' &&
     payload.option.baseOption !== null;
-  const geoObj = hasTimeline
-    ? (payload.option.baseOption as Record<string, unknown>).geo
-    : payload.option.geo;
-  const mapName =
-    geoObj && typeof geoObj === 'object' && 'map' in geoObj
-      ? String((geoObj as { map?: unknown }).map ?? '')
-      : '';
-  return `single:${hasTimeline ? 'timeline' : 'std'}:${mapName || 'xy'}`;
+  const mapNames = collectReferencedMapNames(payload.option);
+  return `single:${hasTimeline ? 'timeline' : 'std'}:${mapNames.join(',') || 'xy'}`;
 }
 
 export interface TimelineStatus {
@@ -230,9 +287,11 @@ export function extractTimelineInfo(payload: ChartPayload | null): {
 export interface EChartCanvasProps {
   payload: ChartPayload | null;
   themeMode: ThemeMode;
+  codeRevision?: number;
   error?: { kind: SandboxErrorKind; message: string } | null;
   onCaptureReady?: (handle: ChartCaptureHandle) => void;
   onTimelineStatusChange?: (status: TimelineStatus) => void;
+  onRenderError?: (message: string | null) => void;
 }
 
 export const EChartCanvas: Component<EChartCanvasProps> = (props) => {
@@ -242,6 +301,7 @@ export const EChartCanvas: Component<EChartCanvasProps> = (props) => {
   let resizeObserver: ResizeObserver | undefined;
   let lastTopologyKey: string | null = null;
   let lastThemeMode: ThemeMode | null = null;
+  let lastCodeRevision: number | null = null;
   let activeTimelineIndex = 0;
   let timelinePlaying = false;
   let timelineLabels: string[] = [];
@@ -421,48 +481,68 @@ export const EChartCanvas: Component<EChartCanvasProps> = (props) => {
   createEffect(() => {
     const payload = props.payload;
     const mode = props.themeMode;
+    const codeRevision = props.codeRevision ?? 0;
     if (!containerRef) return;
 
     if (!payload) {
       disposeInstances();
       lastTopologyKey = null;
+      lastCodeRevision = null;
       hasTimeline = false;
       timelinePlaying = false;
       timelineLabels = [];
       activeTimelineIndex = 0;
       emitTimelineStatus();
+      props.onRenderError?.(null);
       return;
     }
 
-    registerDynamicMaps(payload.maps);
+    try {
+      ensureBuiltInMapsRegistered();
+      registerDynamicMaps(payload.maps);
 
-    const tlInfo = extractTimelineInfo(payload);
-    hasTimeline = tlInfo.hasTimeline;
-    timelineLabels = tlInfo.labels;
-    activeTimelineIndex = tlInfo.initialIndex;
-    timelinePlaying = tlInfo.autoPlay;
-    emitTimelineStatus();
+      const tlInfo = extractTimelineInfo(payload);
+      hasTimeline = tlInfo.hasTimeline;
+      timelineLabels = tlInfo.labels;
+      activeTimelineIndex = tlInfo.initialIndex;
+      timelinePlaying = tlInfo.autoPlay;
+      emitTimelineStatus();
 
-    const topologyKey = getChartTopologyKey(payload);
-    const topologyChanged = topologyKey !== lastTopologyKey || mode !== lastThemeMode;
-    lastTopologyKey = topologyKey;
-    lastThemeMode = mode;
-
-    const options: EChartsOptionRecord[] =
-      payload.kind === 'multi' ? payload.charts : [payload.option];
-    const shouldConnect = payload.kind === 'multi' && payload.connect;
-
-    ensureChartCount(options.length, shouldConnect);
-
-    for (let i = 0; i < options.length; i++) {
-      const inst = instances[i];
-      const opt = options[i];
-      if (!inst || !opt) continue;
-      const themed = applyChartThemeDefaults(opt, mode);
-      inst.setOption(themed as echarts.EChartsOption, {
-        notMerge: topologyChanged,
-        lazyUpdate: true,
+      const topologyKey = getChartTopologyKey(payload);
+      const useNotMerge = shouldUseNotMerge({
+        topologyChanged: topologyKey !== lastTopologyKey,
+        themeChanged: mode !== lastThemeMode,
+        codeRevisionChanged: codeRevision !== lastCodeRevision,
       });
+
+      const options: EChartsOptionRecord[] =
+        payload.kind === 'multi' ? payload.charts : [payload.option];
+      const shouldConnect = payload.kind === 'multi' && payload.connect;
+
+      for (const opt of options) {
+        assertRegisteredMaps(opt);
+      }
+
+      ensureChartCount(options.length, shouldConnect);
+
+      for (let i = 0; i < options.length; i++) {
+        const inst = instances[i];
+        const opt = options[i];
+        if (!inst || !opt) continue;
+        const themed = applyChartThemeDefaults(opt, mode);
+        inst.setOption(themed as echarts.EChartsOption, {
+          notMerge: useNotMerge,
+          lazyUpdate: true,
+        });
+      }
+
+      lastTopologyKey = topologyKey;
+      lastThemeMode = mode;
+      lastCodeRevision = codeRevision;
+      props.onRenderError?.(null);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      props.onRenderError?.(msg);
     }
   });
 

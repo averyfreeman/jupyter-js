@@ -96,6 +96,7 @@ export const App: Component = () => {
   const [paramSpecs, setParamSpecs] = createSignal<ParamSpec[]>(initialSpecs);
   const [paramValues, setParamValues] = createSignal<ParamValues>(initialParams);
   const [payload, setPayload] = createSignal<ChartPayload | null>(null);
+  const [codeRevision, setCodeRevision] = createSignal(0);
   const [running, setRunning] = createSignal(false);
   const [stats, setStats] = createSignal<SandboxStats | null>(null);
   const [logs, setLogs] = createSignal<string[]>([]);
@@ -202,7 +203,11 @@ export const App: Component = () => {
     applyTheme(next);
   }
 
-  async function executeCell(source = code(), values = paramValues()): Promise<void> {
+  async function executeCell(
+    source = code(),
+    values = paramValues(),
+    bumpRevision = true,
+  ): Promise<void> {
     if (!sandbox) return;
     if (!source.trim()) {
       setPayload(null);
@@ -258,6 +263,9 @@ export const App: Component = () => {
 
     if (result.ok) {
       setError(null);
+      if (bumpRevision) {
+        setCodeRevision((v) => v + 1);
+      }
       setPayload(result.payload);
     } else if (result.error !== 'Superseded by newer execution request.') {
       setError({ kind: result.kind, message: result.error });
@@ -268,7 +276,7 @@ export const App: Component = () => {
     if (rafHandle !== null) return;
     rafHandle = requestAnimationFrame(() => {
       rafHandle = null;
-      void executeCell();
+      void executeCell(code(), paramValues(), false);
     });
   }
 
@@ -818,11 +826,17 @@ export const App: Component = () => {
           <EChartCanvas
             payload={payload()}
             themeMode={themeMode()}
+            codeRevision={codeRevision()}
             error={error()}
             onCaptureReady={(handle) => {
               captureHandle = handle;
             }}
             onTimelineStatusChange={setTimelineStatus}
+            onRenderError={(msg) => {
+              if (msg) {
+                setError({ kind: 'runtime', message: `ECharts render error: ${msg}` });
+              }
+            }}
           />
           <ParamControls
             specs={paramSpecs()}
