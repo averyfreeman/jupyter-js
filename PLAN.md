@@ -3,7 +3,12 @@
 > **For agentic workers:** Use `task-runner:run-tasks` to implement this plan task-by-task.
 
 **Goal:** Build a browser-native SolidJS + CodeMirror 6 + Apache ECharts 6 + QuickJS WASM + Codex App-Server v2 interactive computational notebook.
-**Spec:** [specs/001-interactive-notebook/spec.md](specs/001-interactive-notebook/spec.md), [docs/adr/0001-quickjs-wasm-worker-sandbox.md](docs/adr/0001-quickjs-wasm-worker-sandbox.md), [docs/adr/0002-codex-app-server-v2-rpc-and-bridge.md](docs/adr/0002-codex-app-server-v2-rpc-and-bridge.md)
+**Spec:** [specs/001-interactive-notebook/spec.md](specs/001-interactive-notebook/spec.md), [docs/adr/0001-quickjs-wasm-worker-sandbox.md](docs/adr/0001-quickjs-wasm-worker-sandbox.md), [docs/adr/0002-codex-app-server-v2-rpc-and-bridge.md](docs/adr/0002-codex-app-server-v2-rpc-and-bridge.md), [docs/adr/0003-client-side-static-snapshot-exports.md](docs/adr/0003-client-side-static-snapshot-exports.md)
+
+## Release History & Follow-Up Task Plans
+- **Tasks 1–7 (Completed):** Core notebook scaffold, `@param` parser, QuickJS WASM worker + watchdog, Codex App-Server v2 RPC client + Vite bridge, offline GeoJSON + presets, SolidJS + CodeMirror + ECharts UI (`#1`–`#7`).
+- **Tasks 8–12 (Completed):** [specs/002-ocean-sunset-layout/tasks.md](specs/002-ocean-sunset-layout/tasks.md) — Ocean Sunset light/dark themes, X/Y scrolling, collapsible vertical accordions, dynamic `@param` labels, USA GeoJSON, Blank Canvas preset, and Preset 3 interrupt fix (`#8`–`#12`).
+- **Tasks 13–17 (`v0.1.0`):** [specs/003-static-snapshot-exports/tasks.md](specs/003-static-snapshot-exports/tasks.md) — Client-side static single-frame snapshot exports (JSON, PNG 2x, WebP, HTML5, SVG, SolidJS, React/Preact, Astro, Next.js), `spec-bbq` docs, `AGENTS.md`, and `v0.1.0` release tag (`#14`–`#18`).
 
 ## Global Constraints
 - Package manager: `pnpm` only; keep all project files and caches inside the workspace root.

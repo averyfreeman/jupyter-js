@@ -6,7 +6,7 @@ Canonical vocabulary for the interactive computational notebook. Keep this file 
 The active unit of executable TypeScript/JavaScript analysis code displayed in CodeMirror 6. A Notebook Cell exports a `render(params, datasets)` function (or evaluates to a Chart Payload) and may declare reactive parameters via `// @param` annotations.
 
 ## Param Spec
-A typed metadata declaration parsed from a `// @param` comment in a Notebook Cell (`number` range slider, `boolean` toggle, or `select` dropdown) containing its name, type, default value, and optional bounds/options.
+A typed metadata declaration parsed from a `// @param` comment in a Notebook Cell (`number` range slider, `boolean` toggle, or `select` dropdown) containing its name, human-readable label, type, default value, and optional bounds/options.
 
 ## Param Values
 The reactive key-value map (`Record<string, number | boolean | string>`) bound to DaisyUI controls and passed into the Sandbox Runtime on every control change.
@@ -18,10 +18,25 @@ The isolated QuickJS WebAssembly virtual machine running inside a dedicated ES-m
 The main-thread supervisor in `sandboxClient.ts` that enforces a hard execution timeout (2500 ms), terminates any wedged Web Worker, and immediately respawns a clean worker without freezing the UI.
 
 ## Chart Payload
-The JSON-serializable output returned by a Notebook Cell: either a single Apache ECharts `EChartsOption` object or a linked multi-chart descriptor `{ charts: EChartsOption[]; connect?: boolean }` connected via `echarts.connect()`.
+The JSON-serializable output returned by a Notebook Cell: either a single Apache ECharts `EChartsOption` object or a linked multi-chart descriptor `{ charts: EChartsOption[]; connect?: boolean }`, optionally accompanied by `maps` for dynamic GeoJSON registration.
+
+## Dynamic Map
+A GeoJSON `FeatureCollection` registered with Apache ECharts for `geo` visualizations — either built-in offline (`world-regions`, `usa`) or supplied dynamically on a Chart Payload via `maps: { [name]: geoJson }`.
 
 ## Execution Result
 The structured outcome returned by the Sandbox Runtime for a run request: either `{ ok: true, payload, logs, stats }` or `{ ok: false, error, kind, logs, stats }`.
+
+## Frozen Frame
+A single, deterministic snapshot of the active Chart Payload at the current Param Values. For `timeline` visualizations, the Frozen Frame merges `baseOption` with the currently displayed `options[activeIndex]` and removes the `timeline` control.
+
+## Static Snapshot
+A self-contained, single-experiment export generated 100% client-side (zero inference server required) from a Frozen Frame, its referenced Dynamic Maps, and optional source provenance (`code`, `params`, `themeMode`) without external parameter sliders.
+
+## Export Target
+One of the supported Static Snapshot output formats: standalone display (`png`, `webp`, `svg`, `html`) or framework/data import (`json`, `solid`, `react`, `astro`, `nextjs`).
+
+## Ocean Sunset Theme
+The dual light/dark DaisyUI v5 visual theme pair (`ocean-sunset-dark`, `ocean-sunset-light`) built from `#004777`, `#a30000`, `#ff7700`, `#efd28d`, and `#00afb5`, paired with earthy forest green (`#588157` / `#344e41`) interactive controls.
 
 ## Codex Thread
 A stateful conversation session created on the connected `codex app-server` via `thread/start` with notebook-specific `developerInstructions` and `sandbox: "read-only"`.
@@ -33,4 +48,4 @@ A single user prompt submission (`turn/start`) within a Codex Thread that stream
 A server-initiated JSON-RPC 2.0 request from `codex app-server` asking the user to approve or decline a command execution or file change (v2: `item/commandExecution/requestApproval`, `item/fileChange/requestApproval`, `item/permissions/requestApproval`; legacy: `execCommandApproval`, `applyPatchApproval`).
 
 ## Preset
-A self-contained, offline-runnable Notebook Cell bundled with the application (including any required local datasets such as GeoJSON) for immediate testing without a live Codex connection.
+A self-contained, offline-runnable Notebook Cell bundled with the application (including any required local datasets such as GeoJSON, or an empty Blank Canvas) for immediate testing without a live Codex connection.
