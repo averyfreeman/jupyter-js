@@ -1,0 +1,108 @@
+import { describe, expect, it } from 'vitest';
+import {
+  extractCodeBlock,
+  mergeParamValues,
+  parseParamSpecs,
+} from './paramParser';
+
+describe('parseParamSpecs', () => {
+  it('parses number, boolean, and select @param comments', () => {
+    const code = `
+      // @param frequency: number = 2.5 [0.5..10, step=0.5]
+      // @param amplitude: number = 1 [0..5]
+      // @param showEnvelope: boolean = true
+      // @param metric: select = "energy" ["energy", "throughput", "latency"]
+      export function render(params: Record<string, any>) { return {}; }
+    `;
+
+    const specs = parseParamSpecs(code);
+    expect(specs).toEqual([
+      {
+        name: 'frequency',
+        type: 'number',
+        defaultValue: 2.5,
+        min: 0.5,
+        max: 10,
+        step: 0.5,
+      },
+      {
+        name: 'amplitude',
+        type: 'number',
+        defaultValue: 1,
+        min: 0,
+        max: 5,
+        step: 0.1,
+      },
+      {
+        name: 'showEnvelope',
+        type: 'boolean',
+        defaultValue: true,
+      },
+      {
+        name: 'metric',
+        type: 'select',
+        defaultValue: 'energy',
+        options: ['energy', 'throughput', 'latency'],
+      },
+    ]);
+  });
+
+  it('deduplicates repeated param names keeping the last declaration', () => {
+    const code = `
+      // @param x: number = 1 [0..10]
+      // @param x: number = 4 [0..10, step=1]
+    `;
+    const specs = parseParamSpecs(code);
+    expect(specs).toHaveLength(1);
+    expect(specs[0]).toMatchObject({ name: 'x', defaultValue: 4, step: 1 });
+  });
+});
+
+describe('mergeParamValues', () => {
+  it('preserves valid values, clamps numbers, and resets invalid select options', () => {
+    const specs = parseParamSpecs(`
+      // @param freq: number = 2 [1..5, step=0.5]
+      // @param enabled: boolean = false
+      // @param mode: select = "a" ["a", "b"]
+    `);
+
+    const merged = mergeParamValues(specs, {
+      freq: 99,
+      enabled: true,
+      mode: 'removed-option',
+      staleKey: 123,
+    });
+
+    expect(merged).toEqual({
+      freq: 5,
+      enabled: true,
+      mode: 'a',
+    });
+  });
+});
+
+describe('extractCodeBlock', () => {
+  it('extracts the primary ts/typescript code block preferring one containing render', () => {
+    const md = [
+      'Here is an overview:',
+      '```bash',
+      'pnpm dev',
+      '```',
+      'And here is the notebook cell:',
+      '```typescript',
+      '// @param n: number = 10 [1..100, step=1]',
+      'export function render(params: Record<string, any>) {',
+      '  return { series: [] };',
+      '}',
+      '```',
+    ].join('\n');
+
+    const extracted = extractCodeBlock(md);
+    expect(extracted).toContain('export function render');
+    expect(extracted).toContain('// @param n: number = 10');
+  });
+
+  it('returns null when no code block is present', () => {
+    expect(extractCodeBlock('Just plain text without fences.')).toBeNull();
+  });
+});
