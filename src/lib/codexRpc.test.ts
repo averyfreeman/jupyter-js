@@ -1,0 +1,175 @@
+import { describe, expect, it } from 'vitest';
+import { CodexRpcClient, type WebSocketLike } from './codexRpc';
+import type { PendingApproval } from '../types/codex';
+
+class MockWebSocket implements WebSocketLike {
+  readyState = 0;
+  onopen: (() => void) | null = null;
+  onmessage: ((ev: { data: string }) => void) | null = null;
+  onerror: ((ev: unknown) => void) | null = null;
+  onclose: ((ev: { code?: number; reason?: string }) => void) | null = null;
+  sent: Array<Record<string, unknown>> = [];
+
+  open() {
+    this.readyState = 1;
+    this.onopen?.();
+  }
+
+  send(data: string) {
+    this.sent.push(JSON.parse(data) as Record<string, unknown>);
+  }
+
+  receive(payload: Record<string, unknown>) {
+    this.onmessage?.({ data: JSON.stringify(payload) });
+  }
+
+  close() {
+    this.readyState = 3;
+    this.onclose?.({ code: 1000, reason: 'closed' });
+  }
+}
+
+describe('CodexRpcClient', () => {
+  it('performs initialize -> initialized -> thread/start -> turn/start and streams deltas', async () => {
+    const ws = new MockWebSocket();
+    const deltas: string[] = [];
+    const thoughts: string[] = [];
+    let completed = false;
+
+    const client = new CodexRpcClient({
+      createWebSocket: () => ws,
+      onAgentDelta: (delta) => deltas.push(delta),
+      onReasoningDelta: (delta) => thoughts.push(delta),
+      onTurnCompleted: () => {
+        completed = true;
+      },
+    });
+
+    const connectPromise = client.connect('ws://127.0.0.1:4500');
+    ws.open();
+
+    // 1. initialize request
+    await Promise.resolve();
+    expect(ws.sent[0]).toMatchObject({
+      jsonrpc: '2.0',
+      method: 'initialize',
+      params: {
+        clientInfo: { name: 'jupyter-js' },
+      },
+    });
+    ws.receive({ jsonrpc: '2.0', id: ws.sent[0]?.id, result: { userAgent: 'codex/0.180.0' } });
+
+    // 2. initialized notification + thread/start request
+    await new Promise((r) => setTimeout(r, 0));
+    expect(ws.sent[1]).toEqual({ jsonrpc: '2.0', method: 'initialized' });
+    expect(ws.sent[2]).toMatchObject({
+      jsonrpc: '2.0',
+      method: 'thread/start',
+      params: {
+        sandbox: 'read-only',
+        ephemeral: true,
+      },
+    });
+    ws.receive({
+      jsonrpc: '2.0',
+      id: ws.sent[2]?.id,
+      result: { thread: { id: 'thr_123' } },
+    });
+
+    await connectPromise;
+    expect(client.threadId).toBe('thr_123');
+
+    // 3. turn/start
+    const turnPromise = client.sendPrompt('Plot a sine wave');
+    await Promise.resolve();
+    expect(ws.sent[3]).toMatchObject({
+      jsonrpc: '2.0',
+      method: 'turn/start',
+      params: {
+        threadId: 'thr_123',
+        input: [{ type: 'text', text: 'Plot a sine wave', text_elements: [] }],
+      },
+    });
+    ws.receive({ jsonrpc: '2.0', id: ws.sent[3]?.id, result: { turn: { id: 'turn_1' } } });
+    await turnPromise;
+
+    // 4. Streaming notifications
+    ws.receive({
+      jsonrpc: '2.0',
+      method: 'item/reasoning/summaryTextDelta',
+      params: { threadId: 'thr_123', turnId: 'turn_1', itemId: 'r1', delta: 'Thinking...' },
+    });
+    ws.receive({
+      jsonrpc: '2.0',
+      method: 'item/agentMessage/delta',
+      params: { threadId: 'thr_123', turnId: 'turn_1', itemId: 'm1', delta: '```ts\n' },
+    });
+    ws.receive({
+      jsonrpc: '2.0',
+      method: 'item/agentMessage/delta',
+      params: { threadId: 'thr_123', turnId: 'turn_1', itemId: 'm1', delta: 'export function render() { return {}; }\n```' },
+    });
+    ws.receive({
+      jsonrpc: '2.0',
+      method: 'turn/completed',
+      params: { threadId: 'thr_123', turn: { id: 'turn_1', status: 'completed' } },
+    });
+
+    expect(thoughts).toEqual(['Thinking...']);
+    expect(deltas.join('')).toContain('export function render()');
+    expect(completed).toBe(true);
+    client.disconnect();
+  });
+
+  it('handles v2 and legacy approval requests and responds with decision', async () => {
+    const ws = new MockWebSocket();
+    const approvals: PendingApproval[] = [];
+
+    const client = new CodexRpcClient({
+      createWebSocket: () => ws,
+      onApprovalRequest: (req) => approvals.push(req),
+    });
+
+    const connectPromise = client.connect('ws://127.0.0.1:4500');
+    ws.open();
+    await Promise.resolve();
+    ws.receive({ jsonrpc: '2.0', id: ws.sent[0]?.id, result: {} });
+    await new Promise((r) => setTimeout(r, 0));
+    ws.receive({ jsonrpc: '2.0', id: ws.sent[2]?.id, result: { thread: { id: 'thr_1' } } });
+    await connectPromise;
+
+    ws.receive({
+      jsonrpc: '2.0',
+      id: 'srv-1',
+      method: 'item/commandExecution/requestApproval',
+      params: { command: 'ls -la', reason: 'Inspect workspace' },
+    });
+    ws.receive({
+      jsonrpc: '2.0',
+      id: 'srv-2',
+      method: 'item/fileChange/requestApproval',
+      params: { reason: 'Write helper file' },
+    });
+    ws.receive({
+      jsonrpc: '2.0',
+      id: 'srv-3',
+      method: 'execCommandApproval',
+      params: { command: ['echo', 'hi'] },
+    });
+
+    expect(approvals).toHaveLength(3);
+    expect(approvals[0]?.method).toBe('item/commandExecution/requestApproval');
+    expect(approvals[1]?.method).toBe('item/fileChange/requestApproval');
+    expect(approvals[2]?.method).toBe('execCommandApproval');
+
+    client.respondApproval('srv-1', 'accept');
+    client.respondApproval('srv-2', 'decline');
+
+    const lastTwo = ws.sent.slice(-2);
+    expect(lastTwo).toEqual([
+      { jsonrpc: '2.0', id: 'srv-1', result: { decision: 'accept' } },
+      { jsonrpc: '2.0', id: 'srv-2', result: { decision: 'decline' } },
+    ]);
+    client.disconnect();
+  });
+});

@@ -1,0 +1,355 @@
+import type {
+  ApprovalDecision,
+  ApprovalMethod,
+  ConnectionState,
+  JsonRpcId,
+  PendingApproval,
+} from '../types/codex';
+
+export interface WebSocketLike {
+  readyState: number;
+  onopen: (() => void) | null;
+  onmessage: ((ev: { data: string }) => void) | null;
+  onerror: ((ev: unknown) => void) | null;
+  onclose: ((ev: { code?: number; reason?: string }) => void) | null;
+  send(data: string): void;
+  close(): void;
+}
+
+export interface CodexRpcCallbacks {
+  createWebSocket?: (url: string) => WebSocketLike;
+  onStateChange?: (state: ConnectionState, message?: string) => void;
+  onAgentDelta?: (delta: string) => void;
+  onReasoningDelta?: (delta: string) => void;
+  onTurnCompleted?: (status: string) => void;
+  onApprovalRequest?: (approval: PendingApproval) => void;
+  onServerError?: (message: string) => void;
+}
+
+interface PendingRpc {
+  resolve: (result: unknown) => void;
+  reject: (err: Error) => void;
+  timer: ReturnType<typeof setTimeout>;
+}
+
+const APPROVAL_METHODS = new Set<ApprovalMethod>([
+  'item/commandExecution/requestApproval',
+  'item/fileChange/requestApproval',
+  'item/permissions/requestApproval',
+  'execCommandApproval',
+  'applyPatchApproval',
+]);
+
+export const NOTEBOOK_DEVELOPER_INSTRUCTIONS = `You are an interactive data visualization engineer inside jupyter-js, a browser-native computational notebook.
+When asked to create or modify a visualization, reply with a single self-contained TypeScript fenced code block (\`\`\`ts) that:
+1. Declares optional reactive UI controls at the top using comments:
+   // @param name: number = default [min..max, step=0.1]
+   // @param enabled: boolean = true
+   // @param mode: select = "optA" ["optA", "optB"]
+2. Exports \`export function render(params: Record<string, any>)\` returning either:
+   - a plain Apache ECharts \`EChartsOption\` JSON-serializable object, OR
+   - \`{ connect: true, charts: [option1, option2] }\` for linked multi-chart views.
+3. Uses ONLY pure ES2022 math/data transforms compatible with a QuickJS WASM sandbox (no DOM, no fetch, no imports, no setTimeout). Available global helpers: \`linspace(start, end, count)\`, \`clamp(v, min, max)\`, \`lerp(a, b, t)\`, \`seededRandom(seed)\`.
+4. Never return functions inside the ECharts option (use string formatters like '{b}: {c}') so the option serializes cleanly via JSON.stringify.`;
+
+function formatApproval(
+  id: JsonRpcId,
+  method: ApprovalMethod,
+  params: unknown,
+): PendingApproval {
+  const rec =
+    typeof params === 'object' && params !== null
+      ? (params as Record<string, unknown>)
+      : {};
+
+  if (method === 'item/commandExecution/requestApproval' || method === 'execCommandApproval') {
+    const cmd = Array.isArray(rec.command)
+      ? rec.command.join(' ')
+      : typeof rec.command === 'string'
+        ? rec.command
+        : JSON.stringify(rec);
+    const reason = typeof rec.reason === 'string' ? `\nReason: ${rec.reason}` : '';
+    return {
+      id,
+      method,
+      title: 'Command Execution Approval',
+      detail: `${cmd}${reason}`,
+      rawParams: params,
+    };
+  }
+
+  if (method === 'item/fileChange/requestApproval' || method === 'applyPatchApproval') {
+    const reason = typeof rec.reason === 'string' ? rec.reason : JSON.stringify(rec, null, 2);
+    return {
+      id,
+      method,
+      title: 'File Change Approval',
+      detail: reason,
+      rawParams: params,
+    };
+  }
+
+  return {
+    id,
+    method,
+    title: 'Permissions Approval',
+    detail: JSON.stringify(rec, null, 2),
+    rawParams: params,
+  };
+}
+
+export class CodexRpcClient {
+  private readonly callbacks: CodexRpcCallbacks;
+  private ws: WebSocketLike | null = null;
+  private nextId = 0;
+  private pending = new Map<JsonRpcId, PendingRpc>();
+  private _threadId: string | null = null;
+  private _activeTurnId: string | null = null;
+
+  constructor(callbacks: CodexRpcCallbacks = {}) {
+    this.callbacks = callbacks;
+  }
+
+  get threadId(): string | null {
+    return this._threadId;
+  }
+
+  get activeTurnId(): string | null {
+    return this._activeTurnId;
+  }
+
+  async connect(url: string): Promise<void> {
+    this.disconnect();
+    this.callbacks.onStateChange?.('connecting', `Connecting to ${url}...`);
+
+    const ws = this.callbacks.createWebSocket
+      ? this.callbacks.createWebSocket(url)
+      : (new WebSocket(url) as unknown as WebSocketLike);
+    this.ws = ws;
+
+    await new Promise<void>((resolve, reject) => {
+      let settled = false;
+      ws.onopen = () => {
+        if (settled) return;
+        settled = true;
+        resolve();
+      };
+      ws.onerror = () => {
+        if (settled) return;
+        settled = true;
+        reject(new Error(`WebSocket connection failed (${url})`));
+      };
+      ws.onclose = (ev) => {
+        if (!settled) {
+          settled = true;
+          reject(new Error(`WebSocket closed before opening (${ev.code ?? 'unknown'})`));
+          return;
+        }
+        this.rejectAllPending(new Error('WebSocket disconnected'));
+        this._threadId = null;
+        this._activeTurnId = null;
+        this.callbacks.onStateChange?.('disconnected', ev.reason || 'Disconnected');
+      };
+      ws.onmessage = (ev) => {
+        this.handleRawMessage(ev.data);
+      };
+    });
+
+    try {
+      // 1. initialize
+      await this.request('initialize', {
+        clientInfo: {
+          name: 'jupyter-js',
+          title: 'jupyter-js Interactive Notebook',
+          version: '0.1.0',
+        },
+        capabilities: null,
+      });
+
+      // 2. initialized notification (no id)
+      this.notify('initialized');
+
+      // 3. thread/start with notebook developerInstructions & read-only sandbox
+      const threadRes = (await this.request('thread/start', {
+        developerInstructions: NOTEBOOK_DEVELOPER_INSTRUCTIONS,
+        sandbox: 'read-only',
+        approvalPolicy: 'on-request',
+        ephemeral: true,
+      })) as { thread?: { id?: string } };
+
+      const threadId = threadRes?.thread?.id;
+      if (!threadId) {
+        throw new Error('codex app-server did not return a thread.id');
+      }
+      this._threadId = threadId;
+      this.callbacks.onStateChange?.('connected', `Connected (thread ${threadId.slice(0, 8)})`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.callbacks.onStateChange?.('error', msg);
+      this.disconnect();
+      throw err;
+    }
+  }
+
+  async sendPrompt(prompt: string, currentCode?: string): Promise<void> {
+    if (!this._threadId) {
+      throw new Error('Not connected to codex app-server.');
+    }
+
+    const fullText = currentCode
+      ? `${prompt}\n\nCurrent cell code for reference:\n\`\`\`ts\n${currentCode}\n\`\`\``
+      : prompt;
+
+    const res = (await this.request('turn/start', {
+      threadId: this._threadId,
+      input: [{ type: 'text', text: fullText, text_elements: [] }],
+    })) as { turn?: { id?: string } };
+
+    this._activeTurnId = res?.turn?.id ?? null;
+  }
+
+  async interruptTurn(): Promise<void> {
+    if (!this._threadId || !this._activeTurnId) return;
+    await this.request('turn/interrupt', {
+      threadId: this._threadId,
+      turnId: this._activeTurnId,
+    });
+  }
+
+  respondApproval(id: JsonRpcId, decision: ApprovalDecision): void {
+    this.sendJson({
+      jsonrpc: '2.0',
+      id,
+      result: { decision },
+    });
+  }
+
+  disconnect(): void {
+    this.rejectAllPending(new Error('Disconnected'));
+    if (this.ws) {
+      this.ws.onopen = null;
+      this.ws.onmessage = null;
+      this.ws.onerror = null;
+      this.ws.onclose = null;
+      try {
+        this.ws.close();
+      } catch {
+        // ignore close error
+      }
+      this.ws = null;
+    }
+    this._threadId = null;
+    this._activeTurnId = null;
+    this.callbacks.onStateChange?.('disconnected');
+  }
+
+  private request(method: string, params?: unknown, timeoutMs = 30000): Promise<unknown> {
+    const id = ++this.nextId;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        reject(new Error(`JSON-RPC timeout waiting for ${method}`));
+      }, timeoutMs);
+
+      this.pending.set(id, { resolve, reject, timer });
+      this.sendJson({
+        jsonrpc: '2.0',
+        id,
+        method,
+        ...(params !== undefined ? { params } : {}),
+      });
+    });
+  }
+
+  private notify(method: string, params?: unknown): void {
+    this.sendJson({
+      jsonrpc: '2.0',
+      method,
+      ...(params !== undefined ? { params } : {}),
+    });
+  }
+
+  private sendJson(payload: Record<string, unknown>): void {
+    if (!this.ws || this.ws.readyState !== 1) {
+      throw new Error('WebSocket is not open.');
+    }
+    this.ws.send(JSON.stringify(payload));
+  }
+
+  private handleRawMessage(raw: string): void {
+    let msg: Record<string, unknown>;
+    try {
+      msg = JSON.parse(raw) as Record<string, unknown>;
+    } catch {
+      return;
+    }
+
+    // Response to a client request
+    if ('id' in msg && !('method' in msg)) {
+      const id = msg.id as JsonRpcId;
+      const pending = this.pending.get(id);
+      if (!pending) return;
+      this.pending.delete(id);
+      clearTimeout(pending.timer);
+      if ('error' in msg && msg.error) {
+        const errObj = msg.error as { message?: string };
+        pending.reject(new Error(errObj.message || 'JSON-RPC error'));
+      } else {
+        pending.resolve(msg.result);
+      }
+      return;
+    }
+
+    // Server-initiated request (has both id and method)
+    if ('id' in msg && typeof msg.method === 'string') {
+      const method = msg.method as ApprovalMethod;
+      const id = msg.id as JsonRpcId;
+      if (APPROVAL_METHODS.has(method)) {
+        this.callbacks.onApprovalRequest?.(formatApproval(id, method, msg.params));
+      } else {
+        this.sendJson({
+          jsonrpc: '2.0',
+          id,
+          error: { code: -32601, message: `Unsupported server request: ${msg.method}` },
+        });
+      }
+      return;
+    }
+
+    // Server notification (method without id)
+    if (typeof msg.method === 'string') {
+      const params =
+        typeof msg.params === 'object' && msg.params !== null
+          ? (msg.params as Record<string, unknown>)
+          : {};
+
+      if (msg.method === 'item/agentMessage/delta' && typeof params.delta === 'string') {
+        this.callbacks.onAgentDelta?.(params.delta);
+      } else if (
+        (msg.method === 'item/reasoning/summaryTextDelta' ||
+          msg.method === 'item/reasoning/textDelta') &&
+        typeof params.delta === 'string'
+      ) {
+        this.callbacks.onReasoningDelta?.(params.delta);
+      } else if (msg.method === 'turn/completed') {
+        const turn = params.turn as { status?: string } | undefined;
+        this._activeTurnId = null;
+        this.callbacks.onTurnCompleted?.(turn?.status ?? 'completed');
+      } else if (msg.method === 'error') {
+        const errMsg =
+          typeof params.message === 'string'
+            ? params.message
+            : JSON.stringify(params);
+        this.callbacks.onServerError?.(errMsg);
+      }
+    }
+  }
+
+  private rejectAllPending(err: Error): void {
+    for (const [, entry] of this.pending) {
+      clearTimeout(entry.timer);
+      entry.reject(err);
+    }
+    this.pending.clear();
+  }
+}
