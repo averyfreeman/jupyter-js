@@ -1,8 +1,96 @@
 import type {
+  DataFileEntry,
   DatasetCellValue,
   DatasetRow,
   LoadedDataset,
 } from '../types/dataset';
+import type { StorageLike } from './historyStore';
+
+export const AUTO_LOAD_MAX_BYTES = 5 * 1024 * 1024;
+export const AUTO_LOAD_MAX_FILES = 10;
+
+const DISMISSED_DATASETS_KEY = 'jupyter-js-dismissed-datasets-v1';
+
+const IGNORED_DATASET_PROPS = new Set([
+  'toString',
+  'valueOf',
+  'hasOwnProperty',
+  'constructor',
+  'length',
+  'prototype',
+]);
+
+function defaultStorage(): StorageLike | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+export function loadDismissedDataFiles(
+  storage: StorageLike | null = defaultStorage(),
+): Set<string> {
+  if (!storage) return new Set();
+  try {
+    const raw = storage.getItem(DISMISSED_DATASETS_KEY);
+    if (!raw) return new Set();
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return new Set();
+    return new Set(parsed.filter((item): item is string => typeof item === 'string'));
+  } catch {
+    return new Set();
+  }
+}
+
+export function saveDismissedDataFiles(
+  names: Set<string>,
+  storage: StorageLike | null = defaultStorage(),
+): void {
+  if (!storage) return;
+  try {
+    storage.setItem(DISMISSED_DATASETS_KEY, JSON.stringify(Array.from(names)));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function selectAutoLoadDataFiles(
+  available: DataFileEntry[],
+  dismissed: Set<string>,
+): DataFileEntry[] {
+  const selected: DataFileEntry[] = [];
+  for (const entry of available) {
+    if (selected.length >= AUTO_LOAD_MAX_FILES) break;
+    if (dismissed.has(entry.name)) continue;
+    if (entry.size > AUTO_LOAD_MAX_BYTES) continue;
+    selected.push(entry);
+  }
+  return selected;
+}
+
+export function findMissingDatasetKeys(
+  code: string,
+  loadedKeys: Set<string>,
+): string[] {
+  const referenced = new Set<string>();
+  const dotRe = /\bdatasets\s*\??\.\s*([a-zA-Z_$][\w$]*)/g;
+  for (const match of code.matchAll(dotRe)) {
+    const key = match[1];
+    if (key && !IGNORED_DATASET_PROPS.has(key)) {
+      referenced.add(key);
+    }
+  }
+  const bracketRe = /\bdatasets\s*(?:\?\.)?\s*\[\s*(['"])([^'"]+)\1\s*\]/g;
+  for (const match of code.matchAll(bracketRe)) {
+    const key = match[2];
+    if (key && !IGNORED_DATASET_PROPS.has(key)) {
+      referenced.add(key);
+    }
+  }
+  return Array.from(referenced).filter((key) => !loadedKeys.has(key));
+}
 
 export function toDatasetKey(filename: string): string {
   const stem = filename.replace(/\.[^.]+$/, '');

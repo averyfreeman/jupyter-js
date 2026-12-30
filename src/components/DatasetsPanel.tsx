@@ -98,7 +98,7 @@ export const DatasetsPanel: Component<DatasetsPanelProps> = (props) => {
         when={props.datasets.length > 0}
         fallback={
           <p class="opacity-65 font-mono text-[11px]">
-            No datasets loaded yet. Drop CSV/JSON files into <code class="text-primary">data/</code> or upload above — they become available as <code class="text-primary">datasets.&lt;key&gt;.rows</code> in QuickJS and their compact schema is shared with Codex automatically.
+            No datasets loaded yet. Files in <code class="text-primary">data/</code> (up to 5 MB) auto-load on startup unless removed, or upload CSV/TSV/JSON above — they become available as <code class="text-primary">datasets.&lt;key&gt;.rows</code> in QuickJS and their compact schema is shared with Codex automatically.
           </p>
         }
       >

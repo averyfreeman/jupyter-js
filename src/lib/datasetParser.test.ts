@@ -1,10 +1,30 @@
 import { describe, expect, it } from 'vitest';
 import {
+  AUTO_LOAD_MAX_BYTES,
+  AUTO_LOAD_MAX_FILES,
+  findMissingDatasetKeys,
   formatDatasetsForPrompt,
+  loadDismissedDataFiles,
   parseDatasetFile,
+  saveDismissedDataFiles,
+  selectAutoLoadDataFiles,
   toDatasetKey,
   toSandboxDatasetsMap,
 } from './datasetParser';
+import type { StorageLike } from './historyStore';
+
+function createMemoryStorage(): StorageLike {
+  const store = new Map<string, string>();
+  return {
+    getItem: (k) => store.get(k) ?? null,
+    setItem: (k, v) => {
+      store.set(k, v);
+    },
+    removeItem: (k) => {
+      store.delete(k);
+    },
+  };
+}
 
 const SAMPLE_BEA_CSV = [
   'SAINC4 Personal income and employment by major component',
@@ -62,5 +82,47 @@ describe('datasetParser', () => {
     expect(promptCtx).toContain('datasets.bea_income');
     expect(promptCtx).toContain('GeoFIPS, GeoName, 1988, 1989, 1990');
     expect(promptCtx).toContain('Alabama');
+  });
+
+  it('selects auto-load data/ files respecting size cap, max count, and dismissed filenames', () => {
+    const files = [
+      { name: 'small-1.csv', size: 1024 },
+      { name: 'dismissed.csv', size: 2048 },
+      { name: 'too-big.csv', size: AUTO_LOAD_MAX_BYTES + 1 },
+      ...Array.from({ length: AUTO_LOAD_MAX_FILES + 3 }, (_, i) => ({
+        name: `extra-${i}.csv`,
+        size: 500,
+      })),
+    ];
+    const selected = selectAutoLoadDataFiles(files, new Set(['dismissed.csv']));
+    expect(selected.map((f) => f.name)).not.toContain('dismissed.csv');
+    expect(selected.map((f) => f.name)).not.toContain('too-big.csv');
+    expect(selected.length).toBe(AUTO_LOAD_MAX_FILES);
+    expect(selected[0]?.name).toBe('small-1.csv');
+  });
+
+  it('persists and loads dismissed data/ filenames cleanly', () => {
+    const storage = createMemoryStorage();
+    expect(loadDismissedDataFiles(storage).size).toBe(0);
+    saveDismissedDataFiles(new Set(['a.csv', 'b.json']), storage);
+    const loaded = loadDismissedDataFiles(storage);
+    expect(Array.from(loaded).sort()).toEqual(['a.csv', 'b.json']);
+  });
+
+  it('detects missing datasets.<key> references in cell code', () => {
+    const code = `
+      export function render(params, datasets) {
+        const a = datasets.ds_1988_2003_bea_income_per_capita_50_states?.rows ?? [];
+        const b = datasets?.['extra_metrics']?.rows ?? [];
+        const c = datasets["loaded_one"]?.rows ?? [];
+        const ignored = Object.keys(datasets || {});
+        return { title: { text: String(a.length + b.length + c.length + ignored.length) } };
+      }
+    `;
+    const missing = findMissingDatasetKeys(code, new Set(['loaded_one']));
+    expect(missing).toEqual([
+      'ds_1988_2003_bea_income_per_capita_50_states',
+      'extra_metrics',
+    ]);
   });
 });

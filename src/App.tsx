@@ -15,8 +15,13 @@ import {
   DATA_LIST_PATH,
 } from './lib/codexProxy';
 import {
+  findMissingDatasetKeys,
   formatDatasetsForPrompt,
+  loadDismissedDataFiles,
   parseDatasetFile,
+  saveDismissedDataFiles,
+  selectAutoLoadDataFiles,
+  toDatasetKey,
   toSandboxDatasetsMap,
 } from './lib/datasetParser';
 import {
@@ -110,6 +115,7 @@ export const App: Component = () => {
   const [availableDataFiles, setAvailableDataFiles] = createSignal<DataFileEntry[]>([]);
   const [datasetsLoading, setDatasetsLoading] = createSignal(false);
   const [datasetsNotice, setDatasetsNotice] = createSignal('');
+  const [missingDatasetKeys, setMissingDatasetKeys] = createSignal<string[]>([]);
 
   // Codex app-server state
   const initialPrefs = loadCodexPrefs();
@@ -203,14 +209,48 @@ export const App: Component = () => {
       setError(null);
       setLogs([]);
       setStats(null);
+      setMissingDatasetKeys([]);
       return;
     }
+
+    let currentDatasets = loadedDatasets();
+    let missing = findMissingDatasetKeys(
+      source,
+      new Set(currentDatasets.map((d) => d.key)),
+    );
+    if (missing.length > 0 && availableDataFiles().length > 0) {
+      const availableByKey = new Map(
+        availableDataFiles().map((entry) => [toDatasetKey(entry.name), entry]),
+      );
+      const toAutoFetch = missing
+        .map((key) => availableByKey.get(key))
+        .filter((entry): entry is DataFileEntry => Boolean(entry));
+      if (toAutoFetch.length > 0) {
+        const fetched = await fetchAndParseDataFiles(toAutoFetch);
+        if (fetched.length > 0) {
+          setLoadedDatasets((prev) => {
+            const byKey = new Map(prev.map((d) => [d.key, d]));
+            for (const ds of fetched) byKey.set(ds.key, ds);
+            return Array.from(byKey.values());
+          });
+          currentDatasets = loadedDatasets();
+          setDatasetsNotice(
+            `Auto-loaded ${fetched.map((d) => `datasets.${d.key}`).join(', ')}`,
+          );
+          missing = findMissingDatasetKeys(
+            source,
+            new Set(currentDatasets.map((d) => d.key)),
+          );
+        }
+      }
+    }
+    setMissingDatasetKeys(missing);
 
     setRunning(true);
     const result = await sandbox.run({
       code: source,
       params: values,
-      datasets: toSandboxDatasetsMap(loadedDatasets()),
+      datasets: toSandboxDatasetsMap(currentDatasets),
     });
     setRunning(false);
     setStats(result.stats);
@@ -348,17 +388,62 @@ export const App: Component = () => {
     }
   }
 
-  async function refreshAvailableDataFiles(): Promise<void> {
+  async function refreshAvailableDataFiles(): Promise<DataFileEntry[]> {
     try {
       const res = await fetch(DATA_LIST_PATH);
-      if (!res.ok) return;
+      if (!res.ok) return [];
       const json = (await res.json()) as { files?: DataFileEntry[] };
       if (Array.isArray(json.files)) {
         setAvailableDataFiles(json.files);
+        return json.files;
       }
     } catch {
       // /__data/list unavailable on static host — upload picker still works
     }
+    return [];
+  }
+
+  async function fetchAndParseDataFiles(entries: DataFileEntry[]): Promise<LoadedDataset[]> {
+    const parsed: LoadedDataset[] = [];
+    await Promise.all(
+      entries.map(async (entry) => {
+        try {
+          const res = await fetch(
+            `${DATA_FILE_PATH}?name=${encodeURIComponent(entry.name)}`,
+          );
+          if (!res.ok) return;
+          const text = await res.text();
+          parsed.push(parseDatasetFile(text, entry.name));
+        } catch {
+          // ignore individual file fetch/parse failures during startup auto-load
+        }
+      }),
+    );
+    return parsed;
+  }
+
+  async function initLocalDatasetsAndRun(): Promise<void> {
+    const files = await refreshAvailableDataFiles();
+    const toLoad = selectAutoLoadDataFiles(files, loadDismissedDataFiles());
+    if (toLoad.length > 0) {
+      setDatasetsLoading(true);
+      try {
+        const parsed = await fetchAndParseDataFiles(toLoad);
+        if (parsed.length > 0) {
+          setLoadedDatasets((prev) => {
+            const byKey = new Map(prev.map((d) => [d.key, d]));
+            for (const ds of parsed) byKey.set(ds.key, ds);
+            return Array.from(byKey.values());
+          });
+          setDatasetsNotice(
+            `Auto-loaded ${parsed.length} dataset${parsed.length === 1 ? '' : 's'} from data/`,
+          );
+        }
+      } finally {
+        setDatasetsLoading(false);
+      }
+    }
+    void executeCell();
   }
 
   function upsertDataset(ds: LoadedDataset): void {
@@ -380,6 +465,10 @@ export const App: Component = () => {
       if (!res.ok) throw new Error(`Failed to read data/${filename}`);
       const text = await res.text();
       const ds = parseDatasetFile(text, filename);
+      const dismissed = loadDismissedDataFiles();
+      if (dismissed.delete(filename)) {
+        saveDismissedDataFiles(dismissed);
+      }
       upsertDataset(ds);
     } catch (err) {
       setDatasetsNotice(err instanceof Error ? err.message : 'Load failed');
@@ -403,6 +492,12 @@ export const App: Component = () => {
   }
 
   function handleRemoveDataset(key: string): void {
+    const existing = loadedDatasets().find((d) => d.key === key);
+    if (existing) {
+      const dismissed = loadDismissedDataFiles();
+      dismissed.add(existing.filename);
+      saveDismissedDataFiles(dismissed);
+    }
     setLoadedDatasets((prev) => prev.filter((d) => d.key !== key));
     setDatasetsNotice(`Removed datasets.${key}`);
     void executeCell();
@@ -568,8 +663,7 @@ export const App: Component = () => {
         setConnectionMessage(`Server error: ${msg}`);
       },
     });
-    void refreshAvailableDataFiles();
-    void executeCell();
+    void initLocalDatasetsAndRun();
   });
 
   onCleanup(() => {
@@ -709,6 +803,18 @@ export const App: Component = () => {
             </Show>
           }
         >
+          <Show when={missingDatasetKeys().length > 0}>
+            <div class="alert alert-info rounded-none text-xs py-2 px-3 border-b border-info/30">
+              <span class="badge badge-neutral badge-xs uppercase font-mono">
+                dataset
+              </span>
+              <span class="font-mono">
+                Cell references unloaded dataset{missingDatasetKeys().length === 1 ? '' : 's'}:{' '}
+                {missingDatasetKeys().map((k) => `datasets.${k}`).join(', ')}. Expand{' '}
+                <strong>Local Datasets</strong> below to load or upload the matching CSV/JSON file.
+              </span>
+            </div>
+          </Show>
           <EChartCanvas
             payload={payload()}
             themeMode={themeMode()}
