@@ -1,10 +1,22 @@
 import { createSignal, For, onCleanup, onMount, type Component } from 'solid-js';
+import { AgentPromptBar } from './components/AgentPromptBar';
+import { ApprovalModal } from './components/ApprovalModal';
 import { CodeCell } from './components/CodeCell';
 import { ParamControls } from './components/ParamControls';
 import { EChartCanvas } from './components/EChartCanvas';
-import { mergeParamValues, parseParamSpecs } from './lib/paramParser';
+import { CodexRpcClient } from './lib/codexRpc';
+import {
+  extractCodeBlock,
+  mergeParamValues,
+  parseParamSpecs,
+} from './lib/paramParser';
 import { SandboxClient } from './lib/sandboxClient';
 import { NOTEBOOK_PRESETS, type NotebookPreset } from './presets';
+import type {
+  ApprovalDecision,
+  ConnectionState,
+  PendingApproval,
+} from './types/codex';
 import type { ParamSpec, ParamValue, ParamValues } from './types/params';
 import type { ChartPayload, SandboxErrorKind, SandboxStats } from './types/sandbox';
 
@@ -12,6 +24,7 @@ export const App: Component = () => {
   const initialPreset = NOTEBOOK_PRESETS[0]!;
   const initialSpecs = parseParamSpecs(initialPreset.code);
 
+  // Notebook cell & sandbox state
   const [activePresetId, setActivePresetId] = createSignal<string>(initialPreset.id);
   const [code, setCode] = createSignal<string>(initialPreset.code);
   const [paramSpecs, setParamSpecs] = createSignal<ParamSpec[]>(initialSpecs);
@@ -26,7 +39,19 @@ export const App: Component = () => {
     null,
   );
 
+  // Codex app-server state
+  const [wsUrl, setWsUrl] = createSignal('ws://127.0.0.1:4500');
+  const [useDevBridge, setUseDevBridge] = createSignal(false);
+  const [connectionState, setConnectionState] =
+    createSignal<ConnectionState>('disconnected');
+  const [connectionMessage, setConnectionMessage] = createSignal('');
+  const [streaming, setStreaming] = createSignal(false);
+  const [thoughtText, setThoughtText] = createSignal('');
+  const [agentText, setAgentText] = createSignal('');
+  const [approvalQueue, setApprovalQueue] = createSignal<PendingApproval[]>([]);
+
   let sandbox: SandboxClient | undefined;
+  let codex: CodexRpcClient | undefined;
   let rafHandle: number | null = null;
 
   async function executeCell(source = code(), values = paramValues()): Promise<void> {
@@ -82,14 +107,88 @@ export const App: Component = () => {
     void executeCell(preset.code, defaults);
   }
 
+  function resolveBridgeUrl(): string {
+    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    return `${proto}//${window.location.host}/__codex_bridge`;
+  }
+
+  async function handleConnectCodex(): Promise<void> {
+    if (!codex) return;
+    const targetUrl = useDevBridge() ? resolveBridgeUrl() : wsUrl().trim();
+    try {
+      await codex.connect(targetUrl);
+    } catch (err) {
+      setConnectionState('error');
+      setConnectionMessage(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  function handleDisconnectCodex(): void {
+    codex?.disconnect();
+    setStreaming(false);
+  }
+
+  async function handleSubmitPrompt(prompt: string): Promise<void> {
+    if (!codex) return;
+    setThoughtText('');
+    setAgentText('');
+    setStreaming(true);
+    try {
+      await codex.sendPrompt(prompt, code());
+    } catch (err) {
+      setStreaming(false);
+      setConnectionMessage(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  function handleApprovalDecision(decision: ApprovalDecision): void {
+    const [first, ...rest] = approvalQueue();
+    if (!first || !codex) return;
+    codex.respondApproval(first.id, decision);
+    setApprovalQueue(rest);
+  }
+
   onMount(() => {
     sandbox = new SandboxClient({ watchdogMs: 2500 });
+    codex = new CodexRpcClient({
+      onStateChange: (state, msg) => {
+        setConnectionState(state);
+        if (msg !== undefined) setConnectionMessage(msg);
+      },
+      onReasoningDelta: (delta) => {
+        setThoughtText((prev) => prev + delta);
+      },
+      onAgentDelta: (delta) => {
+        setAgentText((prev) => prev + delta);
+      },
+      onTurnCompleted: () => {
+        setStreaming(false);
+        const extracted = extractCodeBlock(agentText());
+        if (extracted) {
+          setActivePresetId('agent-generated');
+          const nextSpecs = parseParamSpecs(extracted);
+          const nextValues = mergeParamValues(nextSpecs, paramValues());
+          setCode(extracted);
+          setParamSpecs(nextSpecs);
+          setParamValues(nextValues);
+          void executeCell(extracted, nextValues);
+        }
+      },
+      onApprovalRequest: (approval) => {
+        setApprovalQueue((prev) => [...prev, approval]);
+      },
+      onServerError: (msg) => {
+        setStreaming(false);
+        setConnectionMessage(`Server error: ${msg}`);
+      },
+    });
     void executeCell();
   });
 
   onCleanup(() => {
     if (rafHandle !== null) cancelAnimationFrame(rafHandle);
     sandbox?.dispose();
+    codex?.disconnect();
   });
 
   return (
@@ -120,6 +219,22 @@ export const App: Component = () => {
         </div>
       </header>
 
+      <AgentPromptBar
+        wsUrl={wsUrl()}
+        onWsUrlChange={setWsUrl}
+        useDevBridge={useDevBridge()}
+        onToggleDevBridge={setUseDevBridge}
+        connectionState={connectionState()}
+        connectionMessage={connectionMessage()}
+        onConnect={() => void handleConnectCodex()}
+        onDisconnect={handleDisconnectCodex}
+        streaming={streaming()}
+        thoughtText={thoughtText()}
+        agentText={agentText()}
+        onSubmitPrompt={(p) => void handleSubmitPrompt(p)}
+        onInterrupt={() => void codex?.interruptTurn()}
+      />
+
       <main class="flex-1 min-h-0 p-3 grid grid-cols-1 lg:grid-cols-12 gap-3 overflow-hidden">
         <section class="lg:col-span-5 flex flex-col gap-3 min-h-0">
           <div class="flex-1 min-h-0">
@@ -145,6 +260,11 @@ export const App: Component = () => {
           <EChartCanvas payload={payload()} />
         </section>
       </main>
+
+      <ApprovalModal
+        approval={approvalQueue()[0] ?? null}
+        onDecision={handleApprovalDecision}
+      />
     </div>
   );
 };
