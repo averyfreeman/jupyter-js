@@ -49,3 +49,9 @@ A server-initiated JSON-RPC 2.0 request from `codex app-server` asking the user 
 
 ## Preset
 A self-contained, offline-runnable Notebook Cell bundled with the application (including any required local datasets such as GeoJSON, or an empty Blank Canvas) for immediate testing without a live Codex connection.
+
+## Work History
+The browser-persisted (`localStorage`) collection of Saved Experiments (auto-saved on Codex completion, manually bookmarked, or imported from a `.snapshot.json` file) accessible from the top-bar History selector.
+
+## Saved Experiment
+A timestamped Work History record storing `{ id, title, savedAt, code, params, source }` so users can restore prior visualizations and datasets without re-running AI inference prompts.

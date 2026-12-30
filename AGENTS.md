@@ -19,13 +19,18 @@ Project-wide conventions for coding agents working in this repository.
   pnpm test && pnpm typecheck && pnpm build
   ```
 
-## Branching, Merge & Conventional Semver Tagging Convention
-1. Track feature work via `task-runner:to-tickets` task plans (`specs/<NNN>-<slug>/tasks.md`) and matching GitHub issues in dependency order.
-2. Develop multi-task feature releases on an isolated feature branch/worktree (`.worktrees/feat-<slug>`, branch `feat/<slug>`).
-3. After all verification gates pass, fast-forward merge the feature branch back into `main` and remove the temporary worktree and feature branch.
-4. For releases on `main`, create an **annotated conventional semver tag** (`vMAJOR.MINOR.PATCH`, e.g., `v0.1.0`, `v0.2.0`, `v1.0.0`):
+## Mandatory Task, Worktree, Merge & Semver Release Workflow
+All feature work, UI alterations, backend/inference changes, and bug fixes in this repository MUST follow this workflow:
+1. **Plan & Ticket (`/task-runner:to-tickets`):** Slice approved work into dependency-ordered vertical-slice tasks in `specs/<NNN>-<slug>/tasks.md` (`### Task N:` blocks) and publish matching GitHub issues (`gh issue create`) in dependency order for a complete public audit trail.
+2. **Isolate (Git Worktree):** Create a dedicated git worktree and branch before editing code:
+   ```bash
+   git worktree add .worktrees/feat-<slug> -b feat/<slug>
+   ```
+3. **Execute (`/task-runner:run-tasks`):** Initialize and execute the queue task-by-task inside the worktree using `task_queue.py` with TDD verification (`pnpm test && pnpm typecheck && pnpm build`) and atomic commits per task.
+4. **Merge & Clean Up:** Once all tasks and verification gates pass, fast-forward merge the feature branch back into `main` and remove the temporary worktree and feature branch.
+5. **Release Tagging (Conventional Semver):** Tag releases on `main` using annotated conventional semver (`vMAJOR.MINOR.PATCH` — `PATCH` for bugfixes/small polish, `MINOR` for new features):
    ```bash
    git tag -a vX.Y.Z -m "Release vX.Y.Z: <concise summary>"
    git push origin main --tags
    ```
-5. Close corresponding GitHub issues referencing the merged commit/release.
+6. **Close Audit Trail:** Close all corresponding GitHub issues referencing the merged commit and release tag.
