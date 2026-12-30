@@ -35,11 +35,11 @@
   - `selectAutoLoadDataFiles(available: DataFileEntry[], dismissed: Set<string>): DataFileEntry[]`
   - `findMissingDatasetKeys(code: string, loadedKeys: Set<string>): string[]`
 
-- [ ] **Step 1: Write failing unit tests in `src/lib/datasetParser.test.ts` for `selectAutoLoadDataFiles`, dismissal persistence, and `findMissingDatasetKeys`**
-- [ ] **Step 2: Run `pnpm test` to confirm new tests fail**
-- [ ] **Step 3: Implement helpers in `src/lib/datasetParser.ts` and wire startup auto-load + missing-dataset warning in `src/App.tsx` & `src/components/DatasetsPanel.tsx`**
-- [ ] **Step 4: Run `pnpm test && pnpm typecheck && pnpm build`**
-- [ ] **Step 5: Commit atomically referencing `#41`**
+- [x] **Step 1: Write failing unit tests in `src/lib/datasetParser.test.ts` for `selectAutoLoadDataFiles`, dismissal persistence, and `findMissingDatasetKeys`**
+- [x] **Step 2: Run `pnpm test` to confirm new tests fail**
+- [x] **Step 3: Implement helpers in `src/lib/datasetParser.ts` and wire startup auto-load + missing-dataset warning in `src/App.tsx` & `src/components/DatasetsPanel.tsx`**
+- [x] **Step 4: Run `pnpm test && pnpm typecheck && pnpm build`**
+- [x] **Step 5: Commit atomically referencing `#41`**
 
 ---
 
@@ -62,11 +62,11 @@
   - `EChartCanvasProps.onRenderError?: (message: string | null) => void`
   - Case-insensitive `'USA'` / `'US'` built-in map aliases alongside `'usa'`
 
-- [ ] **Step 1: Write failing unit tests in `src/components/components.test.ts` for GeoJSON validation, `shouldUseNotMerge`, unregistered map error reporting, and map re-registration**
-- [ ] **Step 2: Run `pnpm test` to confirm new tests fail**
-- [ ] **Step 3: Implement ECharts error boundary, `codeRevision`-driven `notMerge`, dynamic map re-registration, `'USA'`/`'US'` aliases, and clearer `'usa'` 7-region guidance in `NOTEBOOK_DEVELOPER_INSTRUCTIONS`**
-- [ ] **Step 4: Run `pnpm test && pnpm typecheck && pnpm build`**
-- [ ] **Step 5: Commit atomically referencing `#42`**
+- [x] **Step 1: Write failing unit tests in `src/components/components.test.ts` for GeoJSON validation, `shouldUseNotMerge`, unregistered map error reporting, and map re-registration**
+- [x] **Step 2: Run `pnpm test` to confirm new tests fail**
+- [x] **Step 3: Implement ECharts error boundary, `codeRevision`-driven `notMerge`, dynamic map re-registration, `'USA'`/`'US'` aliases, and clearer `'usa'` 7-region guidance in `NOTEBOOK_DEVELOPER_INSTRUCTIONS`**
+- [x] **Step 4: Run `pnpm test && pnpm typecheck && pnpm build`**
+- [x] **Step 5: Commit atomically referencing `#42`**
 
 ---
 
@@ -88,11 +88,11 @@
   - `extractCodeBlock()` supporting trailing spaces, info strings, and 3+ backtick fences
   - Non-silent `applyAgentResponse()` and `onTurnCompleted(status)` notices in `src/App.tsx`
 
-- [ ] **Step 1: Write failing tests in `src/lib/paramParser.test.ts` and `src/lib/codexRpc.test.ts` for fence edge cases, multi-item `commentary` + `final_answer` separation, and `item/completed` reconciliation**
-- [ ] **Step 2: Run `pnpm test` to confirm new tests fail**
-- [ ] **Step 3: Implement parser fixes, `CodexRpcClient` item lifecycle tracking, and visible UI feedback in `src/App.tsx`**
-- [ ] **Step 4: Run `pnpm test && pnpm typecheck && pnpm build`**
-- [ ] **Step 5: Commit atomically referencing `#43`**
+- [x] **Step 1: Write failing tests in `src/lib/paramParser.test.ts` and `src/lib/codexRpc.test.ts` for fence edge cases, multi-item `commentary` + `final_answer` separation, and `item/completed` reconciliation**
+- [x] **Step 2: Run `pnpm test` to confirm new tests fail**
+- [x] **Step 3: Implement parser fixes, `CodexRpcClient` item lifecycle tracking, and visible UI feedback in `src/App.tsx`**
+- [x] **Step 4: Run `pnpm test && pnpm typecheck && pnpm build`**
+- [x] **Step 5: Commit atomically referencing `#43`**
 
 ---
 
@@ -109,11 +109,11 @@
 - Consumes: `SandboxClient`, `WorkerLike`, `ExecutionResult`
 - Produces: Safe `postMessage` catch, startup `worker.onerror` recovery, and `try/finally` `executeCell()` lifecycle
 
-- [ ] **Step 1: Write failing tests in `src/lib/sandbox.test.ts` for synchronous `postMessage` throw and early `worker.onerror` crash recovery**
-- [ ] **Step 2: Run `pnpm test` to confirm new tests fail**
-- [ ] **Step 3: Implement `SandboxClient` hardening and `executeCell()` `try/finally` guard in `src/App.tsx`**
-- [ ] **Step 4: Run `pnpm test && pnpm typecheck && pnpm build`**
-- [ ] **Step 5: Commit atomically referencing `#44`**
+- [x] **Step 1: Write failing tests in `src/lib/sandbox.test.ts` for synchronous `postMessage` throw and early `worker.onerror` crash recovery**
+- [x] **Step 2: Run `pnpm test` to confirm new tests fail**
+- [x] **Step 3: Implement `SandboxClient` hardening and `executeCell()` `try/finally` guard in `src/App.tsx`**
+- [x] **Step 4: Run `pnpm test && pnpm typecheck && pnpm build`**
+- [x] **Step 5: Commit atomically referencing `#44`**
 
 ---
 
@@ -130,7 +130,7 @@
 - Consumes: All modules updated in Tasks 1–4
 - Produces: Verified end-to-end regression coverage and clean release candidate for `v0.4.1`
 
-- [ ] **Step 1: Add end-to-end regression test in `src/lib/agentFlow.test.ts` covering multi-item Codex BEA response + fence extraction + QuickJS execution with loaded dataset**
-- [ ] **Step 2: Update `README.md` local dataset note for automatic `data/` loading on startup**
-- [ ] **Step 3: Run full verification gate (`pnpm test && pnpm typecheck && pnpm build`)**
-- [ ] **Step 4: Commit atomically referencing `#45`**
+- [x] **Step 1: Add end-to-end regression test in `src/lib/agentFlow.test.ts` covering multi-item Codex BEA response + fence extraction + QuickJS execution with loaded dataset**
+- [x] **Step 2: Update `README.md` local dataset note for automatic `data/` loading on startup**
+- [x] **Step 3: Run full verification gate (`pnpm test && pnpm typecheck && pnpm build`)**
+- [x] **Step 4: Commit atomically referencing `#45`**

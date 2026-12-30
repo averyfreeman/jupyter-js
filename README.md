@@ -2,7 +2,7 @@
 
 ![jupyter-js interactive computational notebook hero](assets/hero.png)
 
-Browser-native, real-time interactive computational notebook (`v0.4.0`) built with **Vite 8**, **SolidJS**, **Tailwind CSS v4 + DaisyUI v5** (Ocean Sunset light & dark themes + Earthy Forest controls), **CodeMirror 6**, **Apache ECharts 6**, **QuickJS WebAssembly** (isolated inside a Web Worker), and a **Codex App-Server v2 JSON-RPC 2.0** client.
+Browser-native, real-time interactive computational notebook (`v0.4.1`) built with **Vite 8**, **SolidJS**, **Tailwind CSS v4 + DaisyUI v5** (Ocean Sunset light & dark themes + Earthy Forest controls), **CodeMirror 6**, **Apache ECharts 6**, **QuickJS WebAssembly** (isolated inside a Web Worker), and a **Codex App-Server v2 JSON-RPC 2.0** client.
 
 ## Quick Start
 
@@ -31,7 +31,7 @@ Expand the **Export Snapshot** section to download or copy the current experimen
 
 ## Local Datasets (`data/` & CSV/JSON Upload)
 
-Expand the **Local Datasets** section to load `.csv`, `.tsv`, `.json`, or `.geojson` files either by uploading from your browser or clicking any file placed in the project's `data/` directory (`pnpm dev` & `pnpm preview`). The built-in parser automatically handles BEA/BLS preamble headers, `Legend/Footnotes` footers, and numeric coercion, injecting the full table into QuickJS as `datasets.<key>.rows` while sharing only a compact schema + 3 sample rows with Codex.
+Expand the **Local Datasets** section to inspect or upload `.csv`, `.tsv`, `.json`, or `.geojson` files. Files placed in the project's `data/` directory (up to 5 MB each) **auto-load automatically on startup** in `pnpm dev` and `pnpm preview` unless explicitly removed (removal preference is saved in `localStorage`). The built-in parser automatically handles BEA/BLS preamble headers, `Legend/Footnotes` footers, and numeric coercion, injecting the full table into QuickJS as `datasets.<key>.rows` while sharing only a compact schema + 3 sample rows with Codex.
 
 ## Connecting to `codex app-server`
 
