@@ -131,20 +131,30 @@ export class CodexRpcClient {
 
     await new Promise<void>((resolve, reject) => {
       let settled = false;
+      let opened = false;
       ws.onopen = () => {
         if (settled) return;
         settled = true;
+        opened = true;
         resolve();
       };
       ws.onerror = () => {
         if (settled) return;
         settled = true;
-        reject(new Error(`WebSocket connection failed (${url})`));
+        const msg = `WebSocket connection failed (${url})`;
+        this.callbacks.onStateChange?.('error', msg);
+        reject(new Error(msg));
       };
       ws.onclose = (ev) => {
         if (!settled) {
           settled = true;
-          reject(new Error(`WebSocket closed before opening (${ev.code ?? 'unknown'})`));
+          const msg = `WebSocket closed before opening (${ev.code ?? 'unknown'})`;
+          this.callbacks.onStateChange?.('error', msg);
+          reject(new Error(msg));
+          return;
+        }
+        if (!opened) {
+          // Handshake already failed via onerror; preserve 'error' state instead of overwriting with 'disconnected'
           return;
         }
         this.rejectAllPending(new Error('WebSocket disconnected'));

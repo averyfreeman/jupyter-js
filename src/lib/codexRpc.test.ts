@@ -172,4 +172,22 @@ describe('CodexRpcClient', () => {
     ]);
     client.disconnect();
   });
+
+  it('preserves error state when onerror is immediately followed by onclose during failed handshake', async () => {
+    const ws = new MockWebSocket();
+    const states: Array<{ state: string; msg?: string }> = [];
+
+    const client = new CodexRpcClient({
+      createWebSocket: () => ws,
+      onStateChange: (state, msg) => states.push({ state, msg }),
+    });
+
+    const p = client.connect('ws://127.0.0.1:4500');
+    ws.onerror?.(new Error('403 Forbidden'));
+    ws.onclose?.({ code: 1006, reason: '' });
+
+    await expect(p).rejects.toThrow(/WebSocket connection failed/);
+    expect(states.at(-1)?.state).toBe('error');
+    expect(states.at(-1)?.msg).toContain('ws://127.0.0.1:4500');
+  });
 });
