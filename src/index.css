@@ -1,13 +1,81 @@
 @import "tailwindcss";
-@plugin "daisyui" {
-  themes: night --default, corporate;
+@plugin "daisyui";
+
+/* Ocean Sunset Palette: #004777 (Deep Ocean), #a30000 (Sunset Crimson), #ff7700 (Sunset Orange), #efd28d (Warm Sand), #00afb5 (Ocean Teal) */
+[data-theme="ocean-sunset-dark"] {
+  color-scheme: dark;
+  --color-base-100: #0a2236;
+  --color-base-200: #071929;
+  --color-base-300: #04111d;
+  --color-base-content: #f5ecd8;
+  --color-primary: #ff7700;
+  --color-primary-content: #1a0b00;
+  --color-secondary: #00afb5;
+  --color-secondary-content: #001c1e;
+  --color-accent: #efd28d;
+  --color-accent-content: #241a03;
+  --color-neutral: #004777;
+  --color-neutral-content: #f5ecd8;
+  --color-info: #00afb5;
+  --color-info-content: #001c1e;
+  --color-success: #2a9d8f;
+  --color-success-content: #021a17;
+  --color-warning: #efd28d;
+  --color-warning-content: #241a03;
+  --color-error: #d62828;
+  --color-error-content: #fff5f5;
+  --radius-selector: 0.75rem;
+  --radius-field: 0.5rem;
+  --radius-box: 0.75rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+[data-theme="ocean-sunset-light"] {
+  color-scheme: light;
+  --color-base-100: #fdfaf2;
+  --color-base-200: #f6eedc;
+  --color-base-300: #ede0c2;
+  --color-base-content: #062840;
+  --color-primary: #004777;
+  --color-primary-content: #fdfaf2;
+  --color-secondary: #ff7700;
+  --color-secondary-content: #1a0b00;
+  --color-accent: #00afb5;
+  --color-accent-content: #001c1e;
+  --color-neutral: #003559;
+  --color-neutral-content: #fdfaf2;
+  --color-info: #00afb5;
+  --color-info-content: #001c1e;
+  --color-success: #1f8a70;
+  --color-success-content: #f5fffd;
+  --color-warning: #d97706;
+  --color-warning-content: #fffbeb;
+  --color-error: #a30000;
+  --color-error-content: #fff5f5;
+  --radius-selector: 0.75rem;
+  --radius-field: 0.5rem;
+  --radius-box: 0.75rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
 }
 
 html,
-body,
-#root {
-  height: 100%;
+body {
+  min-height: 100%;
   margin: 0;
+  overflow-x: auto;
+  overflow-y: auto;
+}
+
+#root {
+  min-height: 100vh;
 }
 
 .cm-editor {
