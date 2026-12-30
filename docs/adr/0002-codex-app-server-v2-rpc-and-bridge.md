@@ -14,8 +14,10 @@ The notebook connects to a local `codex app-server` (`codex-cli 0.180.0`) for pr
    - Implement the verified `codex-cli 0.180.0` handshake: `initialize` (`{ clientInfo, capabilities: null }`) -> `initialized` notification -> `thread/start` (`{ developerInstructions, sandbox: "read-only", ephemeral: true, approvalPolicy: "on-request" }`) -> `turn/start` (`{ threadId, input: [{ type: "text", text, text_elements: [] }] }`).
    - Stream `item/agentMessage/delta` and `item/reasoning/summaryTextDelta` / `item/reasoning/textDelta` notifications into the UI thought drawer until `turn/completed`.
    - Handle both v2 (`item/commandExecution/requestApproval`, `item/fileChange/requestApproval`, `item/permissions/requestApproval`) and legacy (`execCommandApproval`, `applyPatchApproval`) server-initiated approval requests via a DaisyUI approval modal.
-2. **Vite Dev-Server Stdio Bridge (`vite-plugin-codex-bridge.ts`):**
-   - Attach a dev-only WebSocket upgrade endpoint at `/__codex_bridge` using `ws` that spawns `codex app-server --stdio` and bridges newline-delimited JSON-RPC frames bidirectionally, cleaning up the child process on disconnect or server shutdown.
+2. **Vite Dev & Preview Bridge + Localhost WS Proxy (`vite-plugin-codex-bridge.ts`):**
+   - `codex app-server --listen ws://127.0.0.1:4500` enforces Cross-Site WebSocket Hijacking (CSWSH) protection by rejecting any browser WebSocket upgrade containing an `Origin` header with `403 Forbidden`.
+   - To let browsers connect seamlessly to a running localhost `codex app-server` in both `pnpm dev` and `pnpm preview`, the plugin mounts a loopback-restricted `/__codex_proxy?target=<wsUrl>` endpoint that validates `127.0.0.1`/`localhost`/`[::1]` targets and opens an upstream Node `ws` connection without forwarding `Origin`.
+   - The plugin also exposes `/__codex_bridge`, spawning `codex app-server --stdio` on demand and cleaning up on disconnect or server shutdown.
 
 ## Alternatives Considered
 

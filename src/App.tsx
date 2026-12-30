@@ -8,6 +8,7 @@ import { ParamControls } from './components/ParamControls';
 import { EChartCanvas } from './components/EChartCanvas';
 import type { ChartCaptureHandle } from './lib/visualExporter';
 import { CodexRpcClient } from './lib/codexRpc';
+import { buildCodexConnectionUrl } from './lib/codexProxy';
 import {
   extractCodeBlock,
   mergeParamValues,
@@ -141,14 +142,14 @@ export const App: Component = () => {
     void executeCell(preset.code, defaults);
   }
 
-  function resolveBridgeUrl(): string {
-    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    return `${proto}//${window.location.host}/__codex_bridge`;
-  }
-
   async function handleConnectCodex(): Promise<void> {
     if (!codex) return;
-    const targetUrl = useDevBridge() ? resolveBridgeUrl() : wsUrl().trim();
+    const targetUrl = buildCodexConnectionUrl({
+      wsUrl: wsUrl(),
+      useDevBridge: useDevBridge(),
+      locationProtocol: window.location.protocol,
+      locationHost: window.location.host,
+    });
     try {
       await codex.connect(targetUrl);
     } catch (err) {

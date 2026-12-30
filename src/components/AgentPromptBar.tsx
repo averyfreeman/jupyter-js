@@ -126,16 +126,24 @@ export const AgentPromptBar: Component<AgentPromptBarProps> = (props) => {
 
       {/* Nested, obscured Codex App-Server setup accordion */}
       <div class="border-t border-base-content/10 pt-2">
-        <button
-          type="button"
-          class="flex items-center gap-1.5 text-[11px] opacity-65 hover:opacity-100 cursor-pointer select-none font-mono"
-          aria-expanded={setupOpen()}
-          onClick={() => setSetupOpen((v) => !v)}
-        >
-          <span>{setupOpen() ? '▾' : '▸'}</span>
-          <span class={`inline-block w-2 h-2 rounded-full ${statusDotClass()}`} />
-          <span>Codex App-Server Connection ({props.connectionState})</span>
-        </button>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <button
+            type="button"
+            class="flex items-center gap-1.5 text-[11px] opacity-65 hover:opacity-100 cursor-pointer select-none font-mono"
+            aria-expanded={setupOpen()}
+            onClick={() => setSetupOpen((v) => !v)}
+          >
+            <span>{setupOpen() ? '▾' : '▸'}</span>
+            <span class={`inline-block w-2 h-2 rounded-full ${statusDotClass()}`} />
+            <span>Codex App-Server Connection ({props.connectionState})</span>
+          </button>
+
+          <Show when={props.connectionState === 'error' && props.connectionMessage}>
+            <span class="text-[11px] font-mono text-error truncate max-w-md">
+              {props.connectionMessage}
+            </span>
+          </Show>
+        </div>
 
         <Show when={setupOpen()}>
           <div class="mt-2 p-2.5 rounded-lg bg-base-200/60 border border-base-content/10 flex flex-wrap items-center gap-2 text-[11px]">

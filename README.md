@@ -32,12 +32,12 @@ Use the **Export Snapshot** bar underneath the visualization controls to downloa
 
 Expand the compact **Codex App-Server Connection** accordion at the bottom of the **Agent Prompt** panel:
 
-### Option A: Direct WebSocket (works in dev & production preview)
+### Option A: Localhost WebSocket (works in `pnpm dev` & `pnpm preview`)
 Start a local Codex app-server listening on WebSocket:
 ```bash
 codex app-server --listen ws://127.0.0.1:4500
 ```
-Leave **Vite Stdio Bridge** unchecked, confirm `ws://127.0.0.1:4500`, and click **Connect**.
+Leave **Vite Stdio Bridge** unchecked, confirm `ws://127.0.0.1:4500`, and click **Connect**. Localhost URLs automatically route through the loopback-only `/__codex_proxy` endpoint so `codex app-server` does not reject the browser's `Origin` header with `403 Forbidden`.
 
 ### Option B: Built-in Vite Dev-Server Stdio Bridge (`pnpm dev` only)
 Toggle **Vite Stdio Bridge** on and click **Connect**. The Vite plugin (`vite-plugin-codex-bridge.ts`) exposes `/__codex_bridge`, spawns `codex app-server --stdio`, and bridges JSON-RPC 2.0 frames bidirectionally.
