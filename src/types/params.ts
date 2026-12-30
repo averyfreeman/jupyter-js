@@ -1,5 +1,6 @@
 export interface NumberParamSpec {
   name: string;
+  label: string;
   type: 'number';
   defaultValue: number;
   min: number;
@@ -9,12 +10,14 @@ export interface NumberParamSpec {
 
 export interface BooleanParamSpec {
   name: string;
+  label: string;
   type: 'boolean';
   defaultValue: boolean;
 }
 
 export interface SelectParamSpec {
   name: string;
+  label: string;
   type: 'select';
   defaultValue: string;
   options: string[];

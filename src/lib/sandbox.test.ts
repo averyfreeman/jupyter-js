@@ -103,6 +103,28 @@ describe('QuickJSSandboxCore', () => {
     });
     expect(healthy.ok).toBe(true);
   });
+
+  it('preserves dynamic custom GeoJSON maps returned in payload', async () => {
+    const core = await QuickJSSandboxCore.create();
+    const res = core.execute({
+      code: `
+        export function render() {
+          return {
+            maps: { custom: { type: 'FeatureCollection', features: [] } },
+            option: { geo: { map: 'custom' } },
+          };
+        }
+      `,
+      params: {},
+    });
+    expect(res.ok).toBe(true);
+    if (res.ok && res.payload.kind === 'single') {
+      expect(res.payload.maps).toEqual({
+        custom: { type: 'FeatureCollection', features: [] },
+      });
+      expect(res.payload.option).toEqual({ geo: { map: 'custom' } });
+    }
+  });
 });
 
 describe('SandboxClient watchdog', () => {

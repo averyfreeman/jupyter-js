@@ -8,10 +8,10 @@ import {
 describe('parseParamSpecs', () => {
   it('parses number, boolean, and select @param comments', () => {
     const code = `
-      // @param frequency: number = 2.5 [0.5..10, step=0.5]
+      // @param frequency: number = 2.5 [0.5..10, step=0.5] "Signal Frequency (Hz)"
       // @param amplitude: number = 1 [0..5]
       // @param showEnvelope: boolean = true
-      // @param metric: select = "energy" ["energy", "throughput", "latency"]
+      // @param metric: select = "energy" ["energy", "throughput", "latency"] "Primary Metric"
       export function render(params: Record<string, any>) { return {}; }
     `;
 
@@ -19,6 +19,7 @@ describe('parseParamSpecs', () => {
     expect(specs).toEqual([
       {
         name: 'frequency',
+        label: 'Signal Frequency (Hz)',
         type: 'number',
         defaultValue: 2.5,
         min: 0.5,
@@ -27,6 +28,7 @@ describe('parseParamSpecs', () => {
       },
       {
         name: 'amplitude',
+        label: 'Amplitude',
         type: 'number',
         defaultValue: 1,
         min: 0,
@@ -35,11 +37,13 @@ describe('parseParamSpecs', () => {
       },
       {
         name: 'showEnvelope',
+        label: 'Show Envelope',
         type: 'boolean',
         defaultValue: true,
       },
       {
         name: 'metric',
+        label: 'Primary Metric',
         type: 'select',
         defaultValue: 'energy',
         options: ['energy', 'throughput', 'latency'],

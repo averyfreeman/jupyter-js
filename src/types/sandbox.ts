@@ -6,11 +6,13 @@ export type ChartPayload =
   | {
       kind: 'single';
       option: EChartsOptionRecord;
+      maps?: Record<string, unknown>;
     }
   | {
       kind: 'multi';
       charts: EChartsOptionRecord[];
       connect: boolean;
+      maps?: Record<string, unknown>;
     };
 
 export interface SandboxStats {

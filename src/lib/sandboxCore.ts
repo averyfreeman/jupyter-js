@@ -52,6 +52,13 @@ function normalizeChartPayload(raw: unknown): ChartPayload {
   }
 
   const record = raw as Record<string, unknown>;
+  const maps =
+    typeof record.maps === 'object' &&
+    record.maps !== null &&
+    !Array.isArray(record.maps)
+      ? (record.maps as Record<string, unknown>)
+      : undefined;
+
   if (Array.isArray(record.charts)) {
     const charts = record.charts.filter(
       (item): item is EChartsOptionRecord =>
@@ -64,12 +71,27 @@ function normalizeChartPayload(raw: unknown): ChartPayload {
       kind: 'multi',
       charts,
       connect: record.connect !== false,
+      ...(maps ? { maps } : {}),
+    };
+  }
+
+  if (
+    maps &&
+    typeof record.option === 'object' &&
+    record.option !== null &&
+    !Array.isArray(record.option)
+  ) {
+    return {
+      kind: 'single',
+      option: record.option as EChartsOptionRecord,
+      maps,
     };
   }
 
   return {
     kind: 'single',
     option: record as EChartsOptionRecord,
+    ...(maps ? { maps } : {}),
   };
 }
 
@@ -202,6 +224,7 @@ JSON.stringify(__cellReturn);
 `;
 
       const evalResult = vm.evalCode(wrapperScript, 'cell.ts');
+      runtime.removeInterruptHandler();
       const evalMs = Math.round((performance.now() - evalStart) * 100) / 100;
 
       if (evalResult.error) {

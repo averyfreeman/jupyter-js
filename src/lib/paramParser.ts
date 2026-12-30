@@ -1,7 +1,15 @@
 import type { ParamSpec, ParamValues } from '../types/params';
 
 const PARAM_LINE_RE =
-  /^\s*\/\/\s*@param\s+([a-zA-Z_$][\w$]*)\s*:\s*(number|boolean|select)\s*=\s*([^\[\r\n]+?)(?:\s*\[([^\]]+)\])?\s*$/;
+  /^\s*\/\/\s*@param\s+([a-zA-Z_$][\w$]*)\s*:\s*(number|boolean|select)\s*=\s*([^\[\r\n"]+|"[^"]*"|'[^']*')(?:\s*\[([^\]]+)\])?(?:\s+"([^"]+)")?\s*$/;
+
+export function formatParamLabel(name: string): string {
+  return name
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/[_-]+/g, ' ')
+    .trim()
+    .replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
 
 function computeDefaultStep(min: number, max: number): number {
   const span = Math.abs(max - min);
@@ -33,7 +41,10 @@ export function parseParamSpecs(code: string): ParamSpec[] {
     const kind = match[2];
     const rawDefault = match[3]?.trim() ?? '';
     const bracket = match[4]?.trim();
+    const customLabel = match[5]?.trim();
     if (!name || !kind) continue;
+
+    const label = customLabel && customLabel.length > 0 ? customLabel : formatParamLabel(name);
 
     if (kind === 'number') {
       const parsedDefault = Number(rawDefault);
@@ -68,6 +79,7 @@ export function parseParamSpecs(code: string): ParamSpec[] {
 
       byName.set(name, {
         name,
+        label,
         type: 'number',
         defaultValue: Math.min(max, Math.max(min, parsedDefault)),
         min,
@@ -79,6 +91,7 @@ export function parseParamSpecs(code: string): ParamSpec[] {
       if (normalized !== 'true' && normalized !== 'false') continue;
       byName.set(name, {
         name,
+        label,
         type: 'boolean',
         defaultValue: normalized === 'true',
       });
@@ -97,6 +110,7 @@ export function parseParamSpecs(code: string): ParamSpec[] {
 
       byName.set(name, {
         name,
+        label,
         type: 'select',
         defaultValue,
         options,
