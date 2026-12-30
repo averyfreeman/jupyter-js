@@ -90,6 +90,12 @@ function collectReferencedMapNames(options: EChartsOptionRecord[]): Set<string> 
       return;
     }
     const rec = obj as Record<string, unknown>;
+    if (rec.baseOption && typeof rec.baseOption === 'object') {
+      inspect(rec.baseOption);
+    }
+    if (Array.isArray(rec.options)) {
+      for (const frame of rec.options) inspect(frame);
+    }
     if (rec.geo && typeof rec.geo === 'object') {
       const geos = Array.isArray(rec.geo) ? rec.geo : [rec.geo];
       for (const g of geos) {
@@ -108,8 +114,8 @@ function collectReferencedMapNames(options: EChartsOptionRecord[]): Set<string> 
 }
 
 function extractTitle(charts: EChartsOptionRecord[], fallback?: string): string {
-  for (const chart of charts) {
-    const t = chart.title;
+  const fromObj = (obj: Record<string, unknown>): string | null => {
+    const t = obj.title;
     if (Array.isArray(t)) {
       for (const item of t) {
         if (
@@ -129,8 +135,40 @@ function extractTitle(charts: EChartsOptionRecord[], fallback?: string): string 
     ) {
       return (t as { text: string }).text.trim();
     }
+    return null;
+  };
+
+  for (const chart of charts) {
+    const direct = fromObj(chart);
+    if (direct) return direct;
+    if (Array.isArray(chart.options) && chart.options[0] && typeof chart.options[0] === 'object') {
+      const frameTitle = fromObj(chart.options[0] as Record<string, unknown>);
+      if (frameTitle) return frameTitle;
+    }
+    if (chart.baseOption && typeof chart.baseOption === 'object') {
+      const baseTitle = fromObj(chart.baseOption as Record<string, unknown>);
+      if (baseTitle) return baseTitle;
+    }
   }
   return fallback || 'jupyter-js Snapshot';
+}
+
+function enableTimelineAutoPlay(option: EChartsOptionRecord): EChartsOptionRecord {
+  const base = option.baseOption;
+  if (!base || typeof base !== 'object' || Array.isArray(base)) return option;
+  const baseRec = base as Record<string, unknown>;
+  const tl = baseRec.timeline;
+  if (!tl || typeof tl !== 'object' || Array.isArray(tl)) return option;
+  return {
+    ...option,
+    baseOption: {
+      ...baseRec,
+      timeline: {
+        ...(tl as Record<string, unknown>),
+        autoPlay: true,
+      },
+    },
+  };
 }
 
 export function freezeSnapshot(input: FreezeInput): FrozenSnapshot {
@@ -139,9 +177,13 @@ export function freezeSnapshot(input: FreezeInput): FrozenSnapshot {
       ? input.payload.charts
       : [input.payload.option];
 
+  const preserveTimeline = Boolean(input.preserveTimeline);
+
   const charts = rawCharts.map((opt) => {
-    const collapsed = collapseTimelineFrame(opt, input.activeTimelineIndex);
-    return applyChartThemeDefaults(collapsed, input.themeMode);
+    const prepared = preserveTimeline
+      ? enableTimelineAutoPlay(opt)
+      : collapseTimelineFrame(opt, input.activeTimelineIndex);
+    return applyChartThemeDefaults(prepared, input.themeMode);
   });
 
   const referencedMaps = collectReferencedMapNames(charts);
@@ -171,5 +213,6 @@ export function freezeSnapshot(input: FreezeInput): FrozenSnapshot {
     charts,
     connect: input.payload.kind === 'multi' && input.payload.connect,
     maps,
+    animated: preserveTimeline,
   };
 }

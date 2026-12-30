@@ -74,6 +74,47 @@ describe('snapshotFreeze', () => {
     const series0 = (snap.charts[0]?.series as Array<{ data?: Array<{ value: number }> }>)[0];
     expect(series0?.data?.[0]?.value).toBe(6.8);
   });
+
+  it('preserves all timeline periods and enables autoPlay when preserveTimeline is true', () => {
+    const snap = freezeSnapshot({
+      payload: {
+        kind: 'single',
+        option: {
+          baseOption: {
+            timeline: { data: ['1988', '1989', '1990'], autoPlay: false },
+            geo: { map: 'usa' },
+            series: [{ type: 'effectScatter', coordinateSystem: 'geo', data: [] }],
+          },
+          options: [
+            { title: { text: 'NAFTA 1988' }, series: [{ data: [1] }] },
+            { title: { text: 'NAFTA 1989' }, series: [{ data: [2] }] },
+            { title: { text: 'NAFTA 1990' }, series: [{ data: [3] }] },
+          ],
+        },
+      },
+      themeMode: 'dark',
+      params: { startYear: 1988 },
+      code: 'export function render() { return {}; }',
+      preserveTimeline: true,
+    });
+
+    expect(snap.animated).toBe(true);
+    expect(Object.keys(snap.maps)).toEqual(['usa']);
+    const chart0 = snap.charts[0] as {
+      baseOption?: { timeline?: { autoPlay?: boolean; data?: string[] } };
+      options?: unknown[];
+    };
+    expect(chart0.baseOption?.timeline?.autoPlay).toBe(true);
+    expect(chart0.options).toHaveLength(3);
+
+    const html = generateTextExport(snap, 'html-animated');
+    expect(html.filename).toBe('nafta-1988.animated.html');
+    expect(html.content).toContain('"autoPlay": true');
+
+    const json = generateTextExport(snap, 'json-timeseries');
+    expect(json.filename).toBe('nafta-1988.timeseries.json');
+    expect(json.content).toContain('NAFTA 1990');
+  });
 });
 
 describe('generateTextExport', () => {

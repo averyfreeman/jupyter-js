@@ -4,26 +4,56 @@ import type { ThemeMode } from '../lib/theme';
 
 export type TextExportFormat =
   | 'json'
+  | 'json-timeseries'
   | 'html'
+  | 'html-animated'
   | 'solid'
   | 'react'
   | 'astro'
   | 'nextjs';
 
-export type VisualExportFormat = 'png' | 'webp' | 'svg';
+export type VisualExportFormat = 'png' | 'webp' | 'svg' | 'webm';
 
 export type ExportFormat = TextExportFormat | VisualExportFormat;
 
 export interface ExportFormatMeta {
   id: ExportFormat;
   label: string;
-  group: 'standalone' | 'framework';
+  group: 'animated' | 'standalone' | 'framework';
   extension: string;
   mimeType: string;
   copyable: boolean;
+  requiresTimeline?: boolean;
 }
 
 export const EXPORT_FORMATS: ExportFormatMeta[] = [
+  {
+    id: 'html-animated',
+    label: 'Animated HTML5 (.html)',
+    group: 'animated',
+    extension: 'html',
+    mimeType: 'text/html;charset=utf-8',
+    copyable: true,
+    requiresTimeline: true,
+  },
+  {
+    id: 'webm',
+    label: 'Animated WebM Video (.webm)',
+    group: 'animated',
+    extension: 'webm',
+    mimeType: 'video/webm',
+    copyable: false,
+    requiresTimeline: true,
+  },
+  {
+    id: 'json-timeseries',
+    label: 'Multi-Period JSON (.json)',
+    group: 'animated',
+    extension: 'json',
+    mimeType: 'application/json;charset=utf-8',
+    copyable: true,
+    requiresTimeline: true,
+  },
   {
     id: 'png',
     label: 'PNG Image (2x)',
@@ -110,6 +140,7 @@ export interface FrozenSnapshot {
   charts: EChartsOptionRecord[];
   connect: boolean;
   maps: Record<string, unknown>;
+  animated: boolean;
 }
 
 export interface FreezeInput {
@@ -119,6 +150,7 @@ export interface FreezeInput {
   code: string;
   title?: string;
   activeTimelineIndex?: number;
+  preserveTimeline?: boolean;
   exportedAt?: string;
 }
 

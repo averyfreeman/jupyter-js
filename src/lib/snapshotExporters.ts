@@ -32,8 +32,9 @@ function buildProvenanceComment(snapshot: FrozenSnapshot): string {
 }
 
 function buildJsonExport(snapshot: FrozenSnapshot): TextExportArtifact {
+  const suffix = snapshot.animated ? 'timeseries.json' : 'snapshot.json';
   return {
-    filename: `${snapshot.slug}.snapshot.json`,
+    filename: `${snapshot.slug}.${suffix}`,
     mimeType: 'application/json;charset=utf-8',
     content: JSON.stringify(snapshot, null, 2),
   };
@@ -109,7 +110,9 @@ ${buildProvenanceComment(snapshot)}
 `;
 
   return {
-    filename: `${snapshot.slug}.html`,
+    filename: snapshot.animated
+      ? `${snapshot.slug}.animated.html`
+      : `${snapshot.slug}.html`,
     mimeType: 'text/html;charset=utf-8',
     content: html,
   };
@@ -414,8 +417,10 @@ export function generateTextExport(
 ): TextExportArtifact {
   switch (format) {
     case 'json':
+    case 'json-timeseries':
       return buildJsonExport(snapshot);
     case 'html':
+    case 'html-animated':
       return buildHtmlExport(snapshot);
     case 'solid':
       return buildSolidExport(snapshot);
