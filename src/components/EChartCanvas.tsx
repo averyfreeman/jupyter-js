@@ -48,6 +48,51 @@ export function applyChartThemeDefaults(
   const primaryText = isDark ? '#f5ecd8' : '#062840';
   const mutedText = isDark ? '#c5d3de' : '#355670';
   const gridLine = isDark ? 'rgba(239, 210, 141, 0.14)' : 'rgba(0, 71, 119, 0.14)';
+  const surfaceBg = isDark ? '#0a2236' : '#fdfaf2';
+  const textOutline = isDark ? '#04111d' : 'transparent';
+  const textOutlineWidth = isDark ? 1.5 : 0;
+
+  const decorateSeries = (series: unknown): unknown => {
+    if (!series) return series;
+    const list = Array.isArray(series) ? series : [series];
+    const mapped = list.map((item) => {
+      if (!item || typeof item !== 'object') return item;
+      const rec = item as Record<string, unknown>;
+      const existingLabel =
+        rec.label && typeof rec.label === 'object'
+          ? (rec.label as Record<string, unknown>)
+          : undefined;
+      const existingItemStyle =
+        rec.itemStyle && typeof rec.itemStyle === 'object'
+          ? (rec.itemStyle as Record<string, unknown>)
+          : undefined;
+
+      const nextSeries: Record<string, unknown> = {
+        ...rec,
+        ...(existingLabel || rec.type === 'pie'
+          ? {
+              label: {
+                color: primaryText,
+                fontFamily: 'system-ui, -apple-system, sans-serif',
+                textBorderColor: textOutline,
+                textBorderWidth: textOutlineWidth,
+                ...existingLabel,
+              },
+            }
+          : {}),
+      };
+
+      if (rec.type === 'pie') {
+        nextSeries.itemStyle = {
+          borderColor: surfaceBg,
+          ...existingItemStyle,
+        };
+      }
+
+      return nextSeries;
+    });
+    return Array.isArray(series) ? mapped : mapped[0];
+  };
 
   const decorateAxis = (axis: unknown): unknown => {
     if (!axis || typeof axis !== 'object') return axis;
@@ -68,7 +113,10 @@ export function applyChartThemeDefaults(
   };
 
   const next: EChartsOptionRecord = {
-    textStyle: { color: primaryText },
+    textStyle: {
+      color: primaryText,
+      fontFamily: 'system-ui, -apple-system, sans-serif',
+    },
     ...option,
   };
 
@@ -76,7 +124,13 @@ export function applyChartThemeDefaults(
     const t = next.title as Record<string, unknown>;
     next.title = {
       ...t,
-      textStyle: { color: primaryText, fontSize: 14, ...(t.textStyle as Record<string, unknown> | undefined) },
+      textStyle: {
+        color: primaryText,
+        fontSize: 14,
+        textBorderColor: textOutline,
+        textBorderWidth: textOutlineWidth,
+        ...(t.textStyle as Record<string, unknown> | undefined),
+      },
       subtextStyle: { color: mutedText, fontSize: 11, ...(t.subtextStyle as Record<string, unknown> | undefined) },
     };
   }
@@ -91,6 +145,7 @@ export function applyChartThemeDefaults(
 
   if (next.xAxis) next.xAxis = decorateAxis(next.xAxis);
   if (next.yAxis) next.yAxis = decorateAxis(next.yAxis);
+  if (next.series) next.series = decorateSeries(next.series);
 
   if (next.baseOption && typeof next.baseOption === 'object') {
     next.baseOption = applyChartThemeDefaults(

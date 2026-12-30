@@ -228,9 +228,6 @@ export const App: Component = () => {
       <header class="navbar sticky top-0 z-20 bg-base-100/95 backdrop-blur border-b border-base-content/10 min-h-12 px-4 gap-3">
         <div class="flex items-center gap-2 shrink-0">
           <span class="font-bold tracking-tight text-primary text-base">jupyter-js</span>
-          <span class="badge badge-outline badge-xs font-mono opacity-75">
-            QuickJS WASM
-          </span>
         </div>
 
         <div class="flex-1 flex items-center justify-end gap-1.5 overflow-x-auto">
@@ -267,16 +264,7 @@ export const App: Component = () => {
         {/* 1. Top: Visualization + Parametric Controls (Open by default) */}
         <AccordionSection
           title="Visualization"
-          badge="ECharts 6"
-          badgeClass="badge-secondary"
           defaultOpen={true}
-          headerRight={
-            <Show when={payload()?.kind === 'multi' && (payload() as { connect: boolean }).connect}>
-              <span class="badge badge-accent badge-outline badge-xs font-mono">
-                echarts.connect() linked
-              </span>
-            </Show>
-          }
         >
           <EChartCanvas
             payload={payload()}
@@ -308,7 +296,7 @@ export const App: Component = () => {
               </Show>
               <button
                 type="button"
-                class="btn btn-primary btn-xs gap-1"
+                class="btn btn-error btn-xs gap-1"
                 disabled={running()}
                 onClick={() => void executeCell()}
               >
@@ -316,7 +304,7 @@ export const App: Component = () => {
                   <span class="loading loading-spinner loading-xs" />
                   <span>Running</span>
                 </Show>
-                <kbd class="kbd kbd-xs bg-primary-content/20 text-primary-content border-none">
+                <kbd class="kbd kbd-xs bg-error-content/20 text-error-content border-none">
                   ⇧↵
                 </kbd>
               </button>

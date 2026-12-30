@@ -58,7 +58,7 @@ export const ParamControls: Component<ParamControlsProps> = (props) => {
                         </div>
                         <input
                           type="range"
-                          class="range range-primary range-xs"
+                          class="range range-success range-xs"
                           min={numSpec().min}
                           max={numSpec().max}
                           step={numSpec().step}
@@ -88,7 +88,7 @@ export const ParamControls: Component<ParamControlsProps> = (props) => {
                         </span>
                         <input
                           type="checkbox"
-                          class="toggle toggle-primary toggle-sm shrink-0"
+                          class="toggle toggle-success toggle-sm shrink-0"
                           checked={checked()}
                           onChange={(e) =>
                             props.onChange(boolSpec().name, e.currentTarget.checked)
