@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { buildCodexConnectionUrl, isLoopbackWsUrl } from './codexProxy';
+import {
+  buildCodexConnectionUrl,
+  isLoopbackWsUrl,
+  isSafeDataFilename,
+} from './codexProxy';
 
 describe('codexProxy helpers', () => {
   it('allows only loopback ws/wss URLs to prevent open proxy abuse', () => {
@@ -39,5 +43,14 @@ describe('codexProxy helpers', () => {
         locationHost: 'notebook.example.com',
       }),
     ).toBe('wss://remote-codex.example.com/ws');
+  });
+
+  it('validates safe data filenames and rejects path traversal or unsupported extensions', () => {
+    expect(isSafeDataFilename('1988-2003_BEA-income-per-capita-50-states.csv')).toBe(true);
+    expect(isSafeDataFilename('regions.geojson')).toBe(true);
+    expect(isSafeDataFilename('../package.json')).toBe(false);
+    expect(isSafeDataFilename('sub/file.csv')).toBe(false);
+    expect(isSafeDataFilename('.env')).toBe(false);
+    expect(isSafeDataFilename('script.sh')).toBe(false);
   });
 });

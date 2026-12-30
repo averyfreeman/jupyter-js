@@ -1,5 +1,18 @@
 export const CODEX_BRIDGE_PATH = '/__codex_bridge';
 export const CODEX_PROXY_PATH = '/__codex_proxy';
+export const DATA_LIST_PATH = '/__data/list';
+export const DATA_FILE_PATH = '/__data/file';
+
+const ALLOWED_DATA_EXT_RE = /\.(csv|tsv|json|geojson)$/i;
+
+export function isSafeDataFilename(name: string): boolean {
+  const trimmed = name.trim();
+  if (!trimmed || trimmed.startsWith('.')) return false;
+  if (trimmed.includes('/') || trimmed.includes('\\') || trimmed.includes('..')) {
+    return false;
+  }
+  return ALLOWED_DATA_EXT_RE.test(trimmed);
+}
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', '::1']);
 

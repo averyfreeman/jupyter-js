@@ -1,15 +1,78 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import type { IncomingMessage } from 'node:http';
-import type { Server } from 'node:http';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import WebSocket, { WebSocketServer } from 'ws';
-import type { Plugin, PreviewServer, ViteDevServer } from 'vite';
+import type { Connect, Plugin, PreviewServer, ViteDevServer } from 'vite';
 import {
   CODEX_BRIDGE_PATH,
   CODEX_PROXY_PATH,
+  DATA_FILE_PATH,
+  DATA_LIST_PATH,
   isLoopbackWsUrl,
+  isSafeDataFilename,
 } from './src/lib/codexProxy.ts';
 
-export { CODEX_BRIDGE_PATH, CODEX_PROXY_PATH };
+export { CODEX_BRIDGE_PATH, CODEX_PROXY_PATH, DATA_FILE_PATH, DATA_LIST_PATH };
+
+function attachDataMiddleware(
+  middlewares: Connect.Server,
+  projectRoot: string,
+): void {
+  const dataDir = path.resolve(projectRoot, 'data');
+
+  middlewares.use(async (req: IncomingMessage, res: ServerResponse, next: Connect.NextFunction) => {
+    const rawUrl = req.url ?? '';
+    if (rawUrl === DATA_LIST_PATH || rawUrl.startsWith(`${DATA_LIST_PATH}?`)) {
+      try {
+        const entries = await fs.readdir(dataDir, { withFileTypes: true }).catch(() => []);
+        const files: Array<{ name: string; size: number }> = [];
+        for (const entry of entries) {
+          if (!entry.isFile() || !isSafeDataFilename(entry.name)) continue;
+          const stat = await fs.stat(path.join(dataDir, entry.name));
+          files.push({ name: entry.name, size: stat.size });
+        }
+        files.sort((a, b) => a.name.localeCompare(b.name));
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'application/json;charset=utf-8');
+        res.end(JSON.stringify({ files }));
+      } catch (err) {
+        res.statusCode = 500;
+        res.setHeader('Content-Type', 'application/json;charset=utf-8');
+        res.end(JSON.stringify({ error: err instanceof Error ? err.message : 'Failed to list data/' }));
+      }
+      return;
+    }
+
+    if (rawUrl.startsWith(DATA_FILE_PATH)) {
+      const parsed = new URL(rawUrl, 'http://localhost');
+      const name = parsed.searchParams.get('name') ?? '';
+      if (!isSafeDataFilename(name)) {
+        res.statusCode = 400;
+        res.end('Invalid dataset filename');
+        return;
+      }
+      const targetPath = path.resolve(dataDir, name);
+      if (!targetPath.startsWith(dataDir + path.sep)) {
+        res.statusCode = 403;
+        res.end('Forbidden');
+        return;
+      }
+      try {
+        const content = await fs.readFile(targetPath, 'utf8');
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'text/plain;charset=utf-8');
+        res.end(content);
+      } catch {
+        res.statusCode = 404;
+        res.end('Dataset not found');
+      }
+      return;
+    }
+
+    next();
+  });
+}
 
 function attachCodexEndpoints(
   httpServer: Server,
@@ -186,12 +249,14 @@ export function codexBridgePlugin(): Plugin {
   return {
     name: 'vite-plugin-codex-bridge',
     configureServer(server: ViteDevServer) {
+      attachDataMiddleware(server.middlewares, server.config.root);
       if (!server.httpServer) return;
       attachCodexEndpoints(server.httpServer as Server, (msg) =>
         server.config.logger.warn(msg),
       );
     },
     configurePreviewServer(server: PreviewServer) {
+      attachDataMiddleware(server.middlewares, server.config.root);
       if (!server.httpServer) return;
       attachCodexEndpoints(server.httpServer as Server, (msg) =>
         server.config.logger.warn(msg),
