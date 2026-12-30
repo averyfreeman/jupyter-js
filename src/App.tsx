@@ -652,6 +652,7 @@ export const App: Component = () => {
             themeMode={themeMode()}
             params={paramValues()}
             code={code()}
+            hasTimeline={timelineStatus().hasTimeline}
             captureHandle={() => captureHandle}
           />
         </AccordionSection>

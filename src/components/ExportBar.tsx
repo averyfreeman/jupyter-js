@@ -1,4 +1,4 @@
-import { createSignal, For, Show, type Component } from 'solid-js';
+import { createEffect, createSignal, For, Show, type Component } from 'solid-js';
 import {
   EXPORT_FORMATS,
   type ExportFormat,
@@ -10,6 +10,7 @@ import type { ThemeMode } from '../lib/theme';
 import { freezeSnapshot } from '../lib/snapshotFreeze';
 import { generateTextExport } from '../lib/snapshotExporters';
 import {
+  renderFramesToWebmBlob,
   renderSnapshotToRasterBlob,
   renderSnapshotToSvg,
   triggerBlobDownload,
@@ -21,21 +22,42 @@ export interface ExportBarProps {
   themeMode: ThemeMode;
   params: ParamValues;
   code: string;
+  hasTimeline: boolean;
   captureHandle: () => ChartCaptureHandle | undefined;
 }
 
+const ANIMATED_FORMATS = EXPORT_FORMATS.filter((f) => f.group === 'animated');
 const STANDALONE_FORMATS = EXPORT_FORMATS.filter((f) => f.group === 'standalone');
 const FRAMEWORK_FORMATS = EXPORT_FORMATS.filter((f) => f.group === 'framework');
 
 export const ExportBar: Component<ExportBarProps> = (props) => {
-  const [selected, setSelected] = createSignal<ExportFormat>('png');
+  const [selected, setSelected] = createSignal<ExportFormat>(
+    props.hasTimeline ? 'html-animated' : 'png',
+  );
   const [busy, setBusy] = createSignal(false);
   const [status, setStatus] = createSignal<string>('');
+  let prevHasTimeline = props.hasTimeline;
+
+  createEffect(() => {
+    const tl = props.hasTimeline;
+    if (tl !== prevHasTimeline) {
+      prevHasTimeline = tl;
+      if (tl) {
+        setSelected('html-animated');
+      } else {
+        const meta = EXPORT_FORMATS.find((f) => f.id === selected());
+        if (meta?.requiresTimeline) {
+          setSelected('png');
+        }
+      }
+      setStatus('');
+    }
+  });
 
   const selectedMeta = () =>
     EXPORT_FORMATS.find((f) => f.id === selected()) ?? EXPORT_FORMATS[0]!;
 
-  function buildFrozen() {
+  function buildFrozen(preserveTimeline = false) {
     if (!props.payload) return null;
     const handle = props.captureHandle();
     return freezeSnapshot({
@@ -44,18 +66,36 @@ export const ExportBar: Component<ExportBarProps> = (props) => {
       params: props.params,
       code: props.code,
       activeTimelineIndex: handle?.getActiveTimelineIndex() ?? 0,
+      preserveTimeline,
     });
   }
 
   async function handleDownload(): Promise<void> {
-    const snapshot = buildFrozen();
+    const fmt = selected();
+    const isMultiPeriod = fmt === 'html-animated' || fmt === 'json-timeseries';
+    const snapshot = buildFrozen(isMultiPeriod);
     if (!snapshot) return;
     setBusy(true);
-    setStatus('');
+    setStatus(fmt === 'webm' ? 'Recording timeline frames...' : '');
 
     try {
-      const fmt = selected();
-      if (fmt === 'png' || fmt === 'webp') {
+      if (fmt === 'webm') {
+        const handle = props.captureHandle();
+        if (!handle) throw new Error('Chart canvas not ready for recording.');
+        const frames = await handle.captureTimelineFrames(snapshot.backgroundColor);
+        const speed =
+          typeof props.params.playSpeed === 'number'
+            ? props.params.playSpeed
+            : 800;
+        const blob = await renderFramesToWebmBlob(
+          frames,
+          snapshot.backgroundColor,
+          Math.min(1200, Math.max(300, speed * 0.6)),
+        );
+        const filename = `${snapshot.slug}.webm`;
+        triggerBlobDownload(blob, filename);
+        setStatus(`Saved ${filename} (${frames.length} frames)`);
+      } else if (fmt === 'png' || fmt === 'webp') {
         const handle = props.captureHandle();
         const dataUrls = handle?.getChartDataUrls(snapshot.backgroundColor) ?? [];
         const blob = await renderSnapshotToRasterBlob(
@@ -69,7 +109,10 @@ export const ExportBar: Component<ExportBarProps> = (props) => {
       } else if (fmt === 'svg') {
         const svg = renderSnapshotToSvg(snapshot);
         const filename = `${snapshot.slug}.svg`;
-        triggerBlobDownload(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }), filename);
+        triggerBlobDownload(
+          new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }),
+          filename,
+        );
         setStatus(`Saved ${filename}`);
       } else {
         const artifact = generateTextExport(snapshot, fmt as TextExportFormat);
@@ -87,13 +130,14 @@ export const ExportBar: Component<ExportBarProps> = (props) => {
   }
 
   async function handleCopy(): Promise<void> {
-    const snapshot = buildFrozen();
+    const fmt = selected();
+    const isMultiPeriod = fmt === 'html-animated' || fmt === 'json-timeseries';
+    const snapshot = buildFrozen(isMultiPeriod);
     if (!snapshot || !selectedMeta().copyable) return;
     setBusy(true);
     setStatus('');
 
     try {
-      const fmt = selected();
       const text =
         fmt === 'svg'
           ? renderSnapshotToSvg(snapshot)
@@ -108,11 +152,9 @@ export const ExportBar: Component<ExportBarProps> = (props) => {
   }
 
   return (
-    <div class="border-t border-base-content/10 bg-base-200/60 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+    <div class="bg-base-200/40 px-3 py-2.5 flex flex-wrap items-center justify-between gap-2">
       <div class="flex flex-wrap items-center gap-2">
-        <span class="text-xs font-semibold uppercase tracking-wide opacity-75">
-          Export Snapshot
-        </span>
+        <span class="text-xs font-medium opacity-75">Format</span>
 
         <select
           class="select select-bordered select-xs font-mono"
@@ -124,12 +166,19 @@ export const ExportBar: Component<ExportBarProps> = (props) => {
             setStatus('');
           }}
         >
-          <optgroup label="Standalone Display">
+          <Show when={props.hasTimeline}>
+            <optgroup label="Animated / Multi-Period Time Series">
+              <For each={ANIMATED_FORMATS}>
+                {(fmt) => <option value={fmt.id}>{fmt.label}</option>}
+              </For>
+            </optgroup>
+          </Show>
+          <optgroup label="Standalone Display (Single Frame)">
             <For each={STANDALONE_FORMATS}>
               {(fmt) => <option value={fmt.id}>{fmt.label}</option>}
             </For>
           </optgroup>
-          <optgroup label="Code / Framework Import">
+          <optgroup label="Code / Framework Import (Single Frame)">
             <For each={FRAMEWORK_FORMATS}>
               {(fmt) => <option value={fmt.id}>{fmt.label}</option>}
             </For>
