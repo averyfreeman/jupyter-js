@@ -20,6 +20,7 @@ export interface AgentPromptBarProps {
 export const AgentPromptBar: Component<AgentPromptBarProps> = (props) => {
   const [prompt, setPrompt] = createSignal('');
   const [drawerOpen, setDrawerOpen] = createSignal(false);
+  const [setupOpen, setSetupOpen] = createSignal(false);
 
   function submit(): void {
     const text = prompt().trim();
@@ -29,132 +30,81 @@ export const AgentPromptBar: Component<AgentPromptBarProps> = (props) => {
     setPrompt('');
   }
 
-  const badgeClass = () => {
+  const statusDotClass = () => {
     switch (props.connectionState) {
       case 'connected':
-        return 'badge-success';
+        return 'bg-success';
       case 'connecting':
-        return 'badge-warning';
+        return 'bg-warning';
       case 'error':
-        return 'badge-error';
+        return 'bg-error';
       default:
-        return 'badge-ghost';
+        return 'bg-base-content/30';
     }
   };
 
   return (
-    <div class="bg-base-100 border-b border-base-content/10 px-4 py-2.5 flex flex-col gap-2">
-      <div class="flex flex-wrap items-center gap-2">
-        <span class={`badge badge-xs font-mono ${badgeClass()}`}>
-          {props.connectionState}
-        </span>
-
-        <label class="label cursor-pointer gap-1.5 py-0">
-          <span class="label-text text-xs opacity-75">Vite Stdio Bridge</span>
-          <input
-            type="checkbox"
-            class="toggle toggle-xs toggle-secondary"
-            checked={props.useDevBridge}
-            onChange={(e) => props.onToggleDevBridge(e.currentTarget.checked)}
-          />
-        </label>
-
-        <Show when={!props.useDevBridge}>
-          <input
-            type="text"
-            class="input input-bordered input-xs font-mono w-56"
-            value={props.wsUrl}
-            onInput={(e) => props.onWsUrlChange(e.currentTarget.value)}
-            placeholder="ws://127.0.0.1:4500"
-          />
-        </Show>
-
-        <Show
-          when={props.connectionState === 'connected'}
-          fallback={
-            <button
-              type="button"
-              class="btn btn-secondary btn-xs"
-              disabled={props.connectionState === 'connecting'}
-              onClick={() => props.onConnect()}
-            >
-              {props.connectionState === 'connecting' ? 'Connecting...' : 'Connect Codex'}
-            </button>
-          }
-        >
-          <button
-            type="button"
-            class="btn btn-outline btn-xs"
-            onClick={() => props.onDisconnect()}
-          >
-            Disconnect
-          </button>
-        </Show>
-
-        <Show when={props.connectionMessage}>
-          <span class="text-xs opacity-70 truncate max-w-md font-mono">
-            {props.connectionMessage}
-          </span>
-        </Show>
-
-        <div class="flex-1" />
-
-        <Show when={props.thoughtText || props.agentText}>
-          <button
-            type="button"
-            class="btn btn-ghost btn-xs"
-            onClick={() => setDrawerOpen((v) => !v)}
-          >
-            {drawerOpen() ? 'Hide Stream' : 'Show Stream'}
-          </button>
-        </Show>
-      </div>
-
-      <div class="flex items-center gap-2">
-        <input
-          type="text"
-          class="input input-bordered input-sm flex-1 text-sm"
+    <div class="p-3 flex flex-col gap-2.5">
+      <div class="flex flex-col gap-2">
+        <textarea
+          rows={4}
+          class="textarea textarea-bordered w-full resize-y min-h-24 text-sm leading-snug"
           placeholder={
             props.connectionState === 'connected'
-              ? 'Ask Codex to generate or modify a chart (e.g., "Plot a Lorenz attractor with sliders for sigma, rho, beta")...'
-              : 'Connect to codex app-server (direct WS or Vite Stdio Bridge) to enable prompt-driven generation...'
+              ? 'Describe the visualization you want Codex to build or refine (⌘↵ / Ctrl+Enter to send)...'
+              : 'Expand "Codex App-Server Connection" below to connect, or edit/run cells directly offline...'
           }
           value={prompt()}
           disabled={props.connectionState !== 'connected'}
           onInput={(e) => setPrompt(e.currentTarget.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
+            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
               e.preventDefault();
               submit();
             }
           }}
         />
-        <Show
-          when={props.streaming}
-          fallback={
+
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <Show when={props.thoughtText || props.agentText}>
+              <button
+                type="button"
+                class="btn btn-ghost btn-xs"
+                onClick={() => setDrawerOpen((v) => !v)}
+              >
+                {drawerOpen() ? '▾ Hide Agent Stream' : '▸ Show Agent Stream'}
+              </button>
+            </Show>
+          </div>
+
+          <Show
+            when={props.streaming}
+            fallback={
+              <button
+                type="button"
+                class="btn btn-primary btn-sm"
+                disabled={props.connectionState !== 'connected' || !prompt().trim()}
+                onClick={() => submit()}
+              >
+                Generate Visualization
+              </button>
+            }
+          >
             <button
               type="button"
-              class="btn btn-primary btn-sm"
-              disabled={props.connectionState !== 'connected' || !prompt().trim()}
-              onClick={() => submit()}
+              class="btn btn-warning btn-sm gap-1.5"
+              onClick={() => props.onInterrupt()}
             >
-              Generate
+              <span class="loading loading-spinner loading-xs" />
+              Stop Turn
             </button>
-          }
-        >
-          <button
-            type="button"
-            class="btn btn-warning btn-sm gap-1.5"
-            onClick={() => props.onInterrupt()}
-          >
-            <span class="loading loading-spinner loading-xs" />
-            Stop
-          </button>
-        </Show>
+          </Show>
+        </div>
       </div>
 
       <Show when={drawerOpen() && (props.thoughtText || props.agentText)}>
-        <div class="bg-base-200/80 border border-base-content/10 rounded-lg p-2.5 max-h-40 overflow-y-auto text-xs font-mono space-y-2">
+        <div class="bg-base-200/80 border border-base-content/10 rounded-lg p-2.5 max-h-48 overflow-auto text-xs font-mono space-y-2">
           <Show when={props.thoughtText}>
             <div>
               <div class="text-[10px] uppercase tracking-wider text-secondary mb-0.5">
@@ -173,6 +123,72 @@ export const AgentPromptBar: Component<AgentPromptBarProps> = (props) => {
           </Show>
         </div>
       </Show>
+
+      {/* Nested, obscured Codex App-Server setup accordion */}
+      <div class="border-t border-base-content/10 pt-2">
+        <button
+          type="button"
+          class="flex items-center gap-1.5 text-[11px] opacity-65 hover:opacity-100 cursor-pointer select-none font-mono"
+          aria-expanded={setupOpen()}
+          onClick={() => setSetupOpen((v) => !v)}
+        >
+          <span>{setupOpen() ? '▾' : '▸'}</span>
+          <span class={`inline-block w-2 h-2 rounded-full ${statusDotClass()}`} />
+          <span>Codex App-Server Connection ({props.connectionState})</span>
+        </button>
+
+        <Show when={setupOpen()}>
+          <div class="mt-2 p-2.5 rounded-lg bg-base-200/60 border border-base-content/10 flex flex-wrap items-center gap-2 text-[11px]">
+            <label class="label cursor-pointer gap-1.5 py-0">
+              <span class="label-text text-[11px] opacity-80">Vite Stdio Bridge</span>
+              <input
+                type="checkbox"
+                class="toggle toggle-xs toggle-secondary"
+                checked={props.useDevBridge}
+                onChange={(e) => props.onToggleDevBridge(e.currentTarget.checked)}
+              />
+            </label>
+
+            <Show when={!props.useDevBridge}>
+              <input
+                type="text"
+                class="input input-bordered input-xs font-mono text-[11px] w-56"
+                value={props.wsUrl}
+                onInput={(e) => props.onWsUrlChange(e.currentTarget.value)}
+                placeholder="ws://127.0.0.1:4500"
+              />
+            </Show>
+
+            <Show
+              when={props.connectionState === 'connected'}
+              fallback={
+                <button
+                  type="button"
+                  class="btn btn-secondary btn-xs text-[11px]"
+                  disabled={props.connectionState === 'connecting'}
+                  onClick={() => props.onConnect()}
+                >
+                  {props.connectionState === 'connecting' ? 'Connecting...' : 'Connect'}
+                </button>
+              }
+            >
+              <button
+                type="button"
+                class="btn btn-outline btn-xs text-[11px]"
+                onClick={() => props.onDisconnect()}
+              >
+                Disconnect
+              </button>
+            </Show>
+
+            <Show when={props.connectionMessage}>
+              <span class="opacity-70 font-mono truncate max-w-md">
+                {props.connectionMessage}
+              </span>
+            </Show>
+          </div>
+        </Show>
+      </div>
     </div>
   );
 };

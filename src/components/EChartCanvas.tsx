@@ -1,20 +1,112 @@
 import { createEffect, onCleanup, onMount, Show, type Component } from 'solid-js';
 import * as echarts from 'echarts';
-import type { ChartPayload, EChartsOptionRecord } from '../types/sandbox';
+import type {
+  ChartPayload,
+  EChartsOptionRecord,
+  SandboxErrorKind,
+} from '../types/sandbox';
+import type { ThemeMode } from '../lib/theme';
 import {
   WORLD_REGIONS_GEOJSON,
   WORLD_REGIONS_MAP_NAME,
 } from '../data/worldRegionsGeoJson';
+import { USA_GEOJSON, USA_MAP_NAME } from '../data/usaRegionsGeoJson';
 
-let mapRegistered = false;
+let builtInMapsRegistered = false;
+const registeredDynamicMaps = new Set<string>();
 
-function ensureMapsRegistered(): void {
-  if (mapRegistered) return;
+function ensureBuiltInMapsRegistered(): void {
+  if (builtInMapsRegistered) return;
   echarts.registerMap(
     WORLD_REGIONS_MAP_NAME,
     WORLD_REGIONS_GEOJSON as unknown as Parameters<typeof echarts.registerMap>[1],
   );
-  mapRegistered = true;
+  echarts.registerMap(
+    USA_MAP_NAME,
+    USA_GEOJSON as unknown as Parameters<typeof echarts.registerMap>[1],
+  );
+  builtInMapsRegistered = true;
+}
+
+function registerDynamicMaps(maps?: Record<string, unknown>): void {
+  if (!maps) return;
+  for (const [name, geoJson] of Object.entries(maps)) {
+    if (!geoJson || registeredDynamicMaps.has(name)) continue;
+    echarts.registerMap(
+      name,
+      geoJson as Parameters<typeof echarts.registerMap>[1],
+    );
+    registeredDynamicMaps.add(name);
+  }
+}
+
+export function applyChartThemeDefaults(
+  option: EChartsOptionRecord,
+  themeMode: ThemeMode,
+): EChartsOptionRecord {
+  const isDark = themeMode === 'dark';
+  const primaryText = isDark ? '#f5ecd8' : '#062840';
+  const mutedText = isDark ? '#c5d3de' : '#355670';
+  const gridLine = isDark ? 'rgba(239, 210, 141, 0.14)' : 'rgba(0, 71, 119, 0.14)';
+
+  const decorateAxis = (axis: unknown): unknown => {
+    if (!axis || typeof axis !== 'object') return axis;
+    if (Array.isArray(axis)) return axis.map(decorateAxis);
+    const rec = axis as Record<string, unknown>;
+    return {
+      ...rec,
+      axisLabel: { color: mutedText, ...(rec.axisLabel as Record<string, unknown> | undefined) },
+      axisLine: {
+        lineStyle: { color: gridLine },
+        ...(rec.axisLine as Record<string, unknown> | undefined),
+      },
+      splitLine: {
+        lineStyle: { color: gridLine },
+        ...(rec.splitLine as Record<string, unknown> | undefined),
+      },
+    };
+  };
+
+  const next: EChartsOptionRecord = {
+    textStyle: { color: primaryText },
+    ...option,
+  };
+
+  if (next.title && typeof next.title === 'object' && !Array.isArray(next.title)) {
+    const t = next.title as Record<string, unknown>;
+    next.title = {
+      ...t,
+      textStyle: { color: primaryText, fontSize: 14, ...(t.textStyle as Record<string, unknown> | undefined) },
+      subtextStyle: { color: mutedText, fontSize: 11, ...(t.subtextStyle as Record<string, unknown> | undefined) },
+    };
+  }
+
+  if (next.legend && typeof next.legend === 'object' && !Array.isArray(next.legend)) {
+    const l = next.legend as Record<string, unknown>;
+    next.legend = {
+      ...l,
+      textStyle: { color: mutedText, fontSize: 11, ...(l.textStyle as Record<string, unknown> | undefined) },
+    };
+  }
+
+  if (next.xAxis) next.xAxis = decorateAxis(next.xAxis);
+  if (next.yAxis) next.yAxis = decorateAxis(next.yAxis);
+
+  if (next.baseOption && typeof next.baseOption === 'object') {
+    next.baseOption = applyChartThemeDefaults(
+      next.baseOption as EChartsOptionRecord,
+      themeMode,
+    );
+  }
+  if (Array.isArray(next.options)) {
+    next.options = next.options.map((sub) =>
+      sub && typeof sub === 'object'
+        ? applyChartThemeDefaults(sub as EChartsOptionRecord, themeMode)
+        : sub,
+    );
+  }
+
+  return next;
 }
 
 export function getChartTopologyKey(payload: ChartPayload): string {
@@ -24,15 +116,20 @@ export function getChartTopologyKey(payload: ChartPayload): string {
   const hasTimeline =
     typeof payload.option.baseOption === 'object' &&
     payload.option.baseOption !== null;
-  const hasGeo =
-    'geo' in payload.option ||
-    (hasTimeline &&
-      'geo' in (payload.option.baseOption as Record<string, unknown>));
-  return `single:${hasTimeline ? 'timeline' : 'std'}:${hasGeo ? 'geo' : 'xy'}`;
+  const geoObj = hasTimeline
+    ? (payload.option.baseOption as Record<string, unknown>).geo
+    : payload.option.geo;
+  const mapName =
+    geoObj && typeof geoObj === 'object' && 'map' in geoObj
+      ? String((geoObj as { map?: unknown }).map ?? '')
+      : '';
+  return `single:${hasTimeline ? 'timeline' : 'std'}:${mapName || 'xy'}`;
 }
 
 export interface EChartCanvasProps {
   payload: ChartPayload | null;
+  themeMode: ThemeMode;
+  error?: { kind: SandboxErrorKind; message: string } | null;
 }
 
 export const EChartCanvas: Component<EChartCanvasProps> = (props) => {
@@ -41,13 +138,14 @@ export const EChartCanvas: Component<EChartCanvasProps> = (props) => {
   let slotElements: HTMLDivElement[] = [];
   let resizeObserver: ResizeObserver | undefined;
   let lastTopologyKey: string | null = null;
+  let lastThemeMode: ThemeMode | null = null;
   const groupId = `nb-group-${Math.random().toString(36).slice(2, 8)}`;
 
   function disposeInstances(): void {
     try {
       echarts.disconnect(groupId);
     } catch {
-      // ignore if group was not connected
+      // ignore
     }
     for (const inst of instances) {
       inst.dispose();
@@ -72,16 +170,16 @@ export const EChartCanvas: Component<EChartCanvasProps> = (props) => {
     }
 
     disposeInstances();
-    ensureMapsRegistered();
+    ensureBuiltInMapsRegistered();
 
     containerRef.className =
       count > 1
-        ? 'grid grid-cols-1 xl:grid-cols-2 gap-3 w-full h-full min-h-[380px]'
-        : 'w-full h-full min-h-[380px]';
+        ? 'grid grid-cols-1 lg:grid-cols-2 gap-4 w-full min-w-[320px]'
+        : 'w-full min-w-[320px]';
 
     for (let i = 0; i < count; i++) {
       const slot = document.createElement('div');
-      slot.className = 'w-full h-full min-h-[320px]';
+      slot.className = 'w-full h-[380px] min-w-[300px]';
       containerRef.appendChild(slot);
       slotElements.push(slot);
 
@@ -98,7 +196,7 @@ export const EChartCanvas: Component<EChartCanvasProps> = (props) => {
   }
 
   onMount(() => {
-    ensureMapsRegistered();
+    ensureBuiltInMapsRegistered();
     if (containerRef && typeof ResizeObserver !== 'undefined') {
       resizeObserver = new ResizeObserver(() => {
         for (const inst of instances) {
@@ -111,11 +209,21 @@ export const EChartCanvas: Component<EChartCanvasProps> = (props) => {
 
   createEffect(() => {
     const payload = props.payload;
-    if (!payload || !containerRef) return;
+    const mode = props.themeMode;
+    if (!containerRef) return;
+
+    if (!payload) {
+      disposeInstances();
+      lastTopologyKey = null;
+      return;
+    }
+
+    registerDynamicMaps(payload.maps);
 
     const topologyKey = getChartTopologyKey(payload);
-    const topologyChanged = topologyKey !== lastTopologyKey;
+    const topologyChanged = topologyKey !== lastTopologyKey || mode !== lastThemeMode;
     lastTopologyKey = topologyKey;
+    lastThemeMode = mode;
 
     const options: EChartsOptionRecord[] =
       payload.kind === 'multi' ? payload.charts : [payload.option];
@@ -127,7 +235,8 @@ export const EChartCanvas: Component<EChartCanvasProps> = (props) => {
       const inst = instances[i];
       const opt = options[i];
       if (!inst || !opt) continue;
-      inst.setOption(opt as echarts.EChartsOption, {
+      const themed = applyChartThemeDefaults(opt, mode);
+      inst.setOption(themed as echarts.EChartsOption, {
         notMerge: topologyChanged,
         lazyUpdate: true,
       });
@@ -140,29 +249,28 @@ export const EChartCanvas: Component<EChartCanvasProps> = (props) => {
   });
 
   return (
-    <div class="relative flex flex-col h-full min-h-0 bg-base-100 rounded-box border border-base-content/10 overflow-hidden">
-      <div class="flex items-center justify-between px-3 py-2 bg-base-200 border-b border-base-content/10">
-        <div class="flex items-center gap-2">
-          <span class="badge badge-accent badge-sm font-mono">ECharts 6</span>
-          <span class="text-xs font-semibold uppercase tracking-wide opacity-80">
-            Visualization Canvas
-          </span>
-        </div>
-        <Show when={props.payload?.kind === 'multi' && props.payload.connect}>
-          <span class="badge badge-info badge-outline badge-xs font-mono">
-            echarts.connect() linked
-          </span>
-        </Show>
-      </div>
-
-      <div class="flex-1 min-h-0 p-3 relative">
-        <Show when={!props.payload}>
-          <div class="absolute inset-0 flex items-center justify-center text-sm opacity-50">
-            Run a cell (⇧↵) to render visualization output
+    <div class="p-3 overflow-x-auto overflow-y-auto">
+      <Show when={props.error}>
+        {(err) => (
+          <div class="alert alert-warning text-xs py-2 px-3 mb-3">
+            <span class="badge badge-neutral badge-xs uppercase font-mono">
+              {err().kind}
+            </span>
+            <span class="font-mono break-all">{err().message}</span>
           </div>
-        </Show>
-        <div ref={containerRef} class="w-full h-full min-h-[380px]" />
-      </div>
+        )}
+      </Show>
+
+      <Show when={!props.payload && !props.error}>
+        <div class="h-64 flex flex-col items-center justify-center text-center gap-1.5 opacity-60">
+          <p class="text-sm font-medium">Blank Canvas — No Visualization Calculated Yet</p>
+          <p class="text-xs max-w-md">
+            Expand the Code Cell to author TypeScript, pick a preset above, or prompt Codex below to generate any ECharts visualization.
+          </p>
+        </div>
+      </Show>
+
+      <div ref={containerRef} class={props.payload ? 'w-full' : 'hidden'} />
     </div>
   );
 };

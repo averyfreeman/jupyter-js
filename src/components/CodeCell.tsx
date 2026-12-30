@@ -1,17 +1,35 @@
 import { createEffect, onCleanup, onMount, Show, type Component } from 'solid-js';
-import { EditorState, Prec } from '@codemirror/state';
+import { Compartment, EditorState, Prec } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
 import { basicSetup } from 'codemirror';
 import { javascript } from '@codemirror/lang-javascript';
 import { oneDark } from '@codemirror/theme-one-dark';
-import type { SandboxErrorKind, SandboxStats } from '../types/sandbox';
+import type { SandboxErrorKind } from '../types/sandbox';
+import type { ThemeMode } from '../lib/theme';
+
+const oceanSunsetLightEditor = EditorView.theme({
+  '&': {
+    backgroundColor: '#fdfaf2',
+    color: '#062840',
+  },
+  '.cm-gutters': {
+    backgroundColor: '#f6eedc',
+    color: '#004777',
+    borderRight: '1px solid rgba(0, 71, 119, 0.15)',
+  },
+  '.cm-activeLine': {
+    backgroundColor: 'rgba(239, 210, 141, 0.25)',
+  },
+  '.cm-cursor': {
+    borderLeftColor: '#ff7700',
+  },
+});
 
 export interface CodeCellProps {
   code: string;
+  themeMode: ThemeMode;
   onChange: (code: string) => void;
   onRun: () => void;
-  running: boolean;
-  stats: SandboxStats | null;
   error: { kind: SandboxErrorKind; message: string } | null;
   logs: string[];
 }
@@ -19,6 +37,7 @@ export interface CodeCellProps {
 export const CodeCell: Component<CodeCellProps> = (props) => {
   let hostRef: HTMLDivElement | undefined;
   let view: EditorView | undefined;
+  const themeCompartment = new Compartment();
   let internalUpdate = false;
 
   onMount(() => {
@@ -47,7 +66,9 @@ export const CodeCell: Component<CodeCellProps> = (props) => {
       extensions: [
         basicSetup,
         javascript({ typescript: true }),
-        oneDark,
+        themeCompartment.of(
+          props.themeMode === 'dark' ? oneDark : oceanSunsetLightEditor,
+        ),
         runShortcut,
         updateListener,
         EditorView.lineWrapping,
@@ -57,6 +78,16 @@ export const CodeCell: Component<CodeCellProps> = (props) => {
     view = new EditorView({
       state,
       parent: hostRef,
+    });
+  });
+
+  createEffect(() => {
+    const mode = props.themeMode;
+    if (!view) return;
+    view.dispatch({
+      effects: themeCompartment.reconfigure(
+        mode === 'dark' ? oneDark : oceanSunsetLightEditor,
+      ),
     });
   });
 
@@ -79,38 +110,11 @@ export const CodeCell: Component<CodeCellProps> = (props) => {
   });
 
   return (
-    <div class="flex flex-col h-full min-h-0 bg-base-100 rounded-box border border-base-content/10 overflow-hidden">
-      <div class="flex items-center justify-between gap-2 px-3 py-2 bg-base-200 border-b border-base-content/10">
-        <div class="flex items-center gap-2">
-          <span class="badge badge-primary badge-sm font-mono">TS</span>
-          <span class="text-xs font-semibold tracking-wide uppercase opacity-80">
-            Active Notebook Cell
-          </span>
-          <Show when={props.stats}>
-            {(st) => (
-              <span class="badge badge-ghost badge-xs font-mono">
-                {st().cacheHit ? 'cached' : `ts ${st().transpileMs}ms`} · wasm {st().evalMs}ms
-              </span>
-            )}
-          </Show>
-        </div>
-        <button
-          type="button"
-          class="btn btn-primary btn-xs gap-1"
-          disabled={props.running}
-          onClick={() => props.onRun()}
-        >
-          <Show when={props.running} fallback={<span>Run</span>}>
-            <span class="loading loading-spinner loading-xs" />
-            <span>Running</span>
-          </Show>
-          <kbd class="kbd kbd-xs bg-primary-content/20 text-primary-content border-none">
-            ⇧↵
-          </kbd>
-        </button>
-      </div>
-
-      <div ref={hostRef} class="flex-1 min-h-0 overflow-hidden" />
+    <div class="flex flex-col">
+      <div
+        ref={hostRef}
+        class="w-full h-44 min-h-28 resize-y overflow-auto border-b border-base-content/10"
+      />
 
       <Show when={props.error}>
         {(err) => (
@@ -124,8 +128,8 @@ export const CodeCell: Component<CodeCellProps> = (props) => {
       </Show>
 
       <Show when={props.logs.length > 0}>
-        <div class="bg-base-300/80 border-t border-base-content/10 px-3 py-1.5 max-h-24 overflow-y-auto font-mono text-xs">
-          <div class="text-[10px] uppercase opacity-50 mb-0.5">Sandbox Console</div>
+        <div class="bg-base-300/60 border-t border-base-content/10 px-3 py-1.5 max-h-28 overflow-auto font-mono text-xs">
+          <div class="text-[10px] uppercase opacity-55 mb-0.5">Sandbox Console</div>
           {props.logs.map((line) => (
             <div class="opacity-85 whitespace-pre-wrap">{line}</div>
           ))}

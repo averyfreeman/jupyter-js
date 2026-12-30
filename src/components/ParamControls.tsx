@@ -10,10 +10,10 @@ export interface ParamControlsProps {
 
 export const ParamControls: Component<ParamControlsProps> = (props) => {
   return (
-    <div class="bg-base-100 rounded-box border border-base-content/10 p-3">
+    <div class="border-t border-base-content/10 bg-base-200/40 px-3 py-2.5">
       <div class="flex items-center justify-between mb-2">
         <span class="text-xs font-semibold uppercase tracking-wide opacity-80">
-          Parametric Controls
+          Interactive Controls
         </span>
         <Show when={props.specs.length > 0}>
           <button
@@ -29,12 +29,16 @@ export const ParamControls: Component<ParamControlsProps> = (props) => {
       <Show
         when={props.specs.length > 0}
         fallback={
-          <p class="text-xs opacity-60 font-mono">
-            Add <code class="text-primary">// @param name: number = 1 [0..10]</code> comments to bind live DaisyUI controls.
+          <p class="text-xs opacity-65 font-mono">
+            No controls declared yet. Add{' '}
+            <code class="text-primary">
+              // @param name: number = 1 [0..10] &quot;Control Label&quot;
+            </code>{' '}
+            in the code cell or generate a chart via Codex.
           </p>
         }
       >
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           <For each={props.specs}>
             {(spec) => (
               <Switch>
@@ -45,10 +49,10 @@ export const ParamControls: Component<ParamControlsProps> = (props) => {
                       return typeof v === 'number' ? v : numSpec().defaultValue;
                     };
                     return (
-                      <label class="flex flex-col gap-1">
-                        <div class="flex items-center justify-between text-xs">
-                          <span class="font-mono font-medium">{numSpec().name}</span>
-                          <span class="badge badge-neutral badge-xs font-mono">
+                      <label class="flex flex-col gap-1" title={numSpec().name}>
+                        <div class="flex items-center justify-between gap-2 text-xs">
+                          <span class="font-medium truncate">{numSpec().label}</span>
+                          <span class="badge badge-neutral badge-xs font-mono shrink-0">
                             {current()}
                           </span>
                         </div>
@@ -75,13 +79,16 @@ export const ParamControls: Component<ParamControlsProps> = (props) => {
                       return typeof v === 'boolean' ? v : boolSpec().defaultValue;
                     };
                     return (
-                      <label class="flex items-center justify-between gap-2 bg-base-200/60 rounded-lg px-2.5 py-1.5 cursor-pointer">
-                        <span class="text-xs font-mono font-medium">
-                          {boolSpec().name}
+                      <label
+                        class="flex items-center justify-between gap-2 bg-base-100/70 border border-base-content/10 rounded-lg px-2.5 py-1.5 cursor-pointer"
+                        title={boolSpec().name}
+                      >
+                        <span class="text-xs font-medium truncate">
+                          {boolSpec().label}
                         </span>
                         <input
                           type="checkbox"
-                          class="toggle toggle-primary toggle-sm"
+                          class="toggle toggle-primary toggle-sm shrink-0"
                           checked={checked()}
                           onChange={(e) =>
                             props.onChange(boolSpec().name, e.currentTarget.checked)
@@ -99,9 +106,9 @@ export const ParamControls: Component<ParamControlsProps> = (props) => {
                       return typeof v === 'string' ? v : selSpec().defaultValue;
                     };
                     return (
-                      <label class="flex flex-col gap-1">
-                        <span class="text-xs font-mono font-medium">
-                          {selSpec().name}
+                      <label class="flex flex-col gap-1" title={selSpec().name}>
+                        <span class="text-xs font-medium truncate">
+                          {selSpec().label}
                         </span>
                         <select
                           class="select select-bordered select-xs w-full"
