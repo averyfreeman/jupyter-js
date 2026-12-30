@@ -6,6 +6,7 @@ import type {
   SandboxErrorKind,
 } from '../types/sandbox';
 import type { ThemeMode } from '../lib/theme';
+import type { ChartCaptureHandle } from '../lib/visualExporter';
 import {
   WORLD_REGIONS_GEOJSON,
   WORLD_REGIONS_MAP_NAME,
@@ -185,6 +186,7 @@ export interface EChartCanvasProps {
   payload: ChartPayload | null;
   themeMode: ThemeMode;
   error?: { kind: SandboxErrorKind; message: string } | null;
+  onCaptureReady?: (handle: ChartCaptureHandle) => void;
 }
 
 export const EChartCanvas: Component<EChartCanvasProps> = (props) => {
@@ -194,6 +196,7 @@ export const EChartCanvas: Component<EChartCanvasProps> = (props) => {
   let resizeObserver: ResizeObserver | undefined;
   let lastTopologyKey: string | null = null;
   let lastThemeMode: ThemeMode | null = null;
+  let activeTimelineIndex = 0;
   const groupId = `nb-group-${Math.random().toString(36).slice(2, 8)}`;
 
   function disposeInstances(): void {
@@ -239,6 +242,16 @@ export const EChartCanvas: Component<EChartCanvasProps> = (props) => {
       slotElements.push(slot);
 
       const chart = echarts.init(slot, undefined, { renderer: 'canvas' });
+      chart.on('timelinechanged', (params: unknown) => {
+        if (
+          params &&
+          typeof params === 'object' &&
+          'currentIndex' in params &&
+          typeof (params as { currentIndex?: unknown }).currentIndex === 'number'
+        ) {
+          activeTimelineIndex = (params as { currentIndex: number }).currentIndex;
+        }
+      });
       if (connect && count > 1) {
         chart.group = groupId;
       }
@@ -252,6 +265,17 @@ export const EChartCanvas: Component<EChartCanvasProps> = (props) => {
 
   onMount(() => {
     ensureBuiltInMapsRegistered();
+    props.onCaptureReady?.({
+      getActiveTimelineIndex: () => activeTimelineIndex,
+      getChartDataUrls: (backgroundColor: string) =>
+        instances.map((inst) =>
+          inst.getDataURL({
+            type: 'png',
+            pixelRatio: 2,
+            backgroundColor,
+          }),
+        ),
+    });
     if (containerRef && typeof ResizeObserver !== 'undefined') {
       resizeObserver = new ResizeObserver(() => {
         for (const inst of instances) {
@@ -277,6 +301,9 @@ export const EChartCanvas: Component<EChartCanvasProps> = (props) => {
 
     const topologyKey = getChartTopologyKey(payload);
     const topologyChanged = topologyKey !== lastTopologyKey || mode !== lastThemeMode;
+    if (topologyKey !== lastTopologyKey) {
+      activeTimelineIndex = 0;
+    }
     lastTopologyKey = topologyKey;
     lastThemeMode = mode;
 
