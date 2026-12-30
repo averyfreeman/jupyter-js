@@ -55,3 +55,6 @@ The browser-persisted (`localStorage`) collection of Saved Experiments (auto-sav
 
 ## Saved Experiment
 A timestamped Work History record storing `{ id, title, savedAt, code, params, source }` so users can restore prior visualizations and datasets without re-running AI inference prompts.
+
+## Local Dataset
+A parsed tabular or JSON dataset loaded from the `data/` directory (via `/__data`) or browser upload into the Sandbox Runtime's frozen `datasets.<key>` map, with a compact schema summary (key, columns, row count, 3 sample rows) shared with Codex prompts.

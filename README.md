@@ -2,7 +2,7 @@
 
 ![jupyter-js interactive computational notebook hero](assets/hero.png)
 
-Browser-native, real-time interactive computational notebook (`v0.3.0`) built with **Vite 8**, **SolidJS**, **Tailwind CSS v4 + DaisyUI v5** (Ocean Sunset light & dark themes + Earthy Forest controls), **CodeMirror 6**, **Apache ECharts 6**, **QuickJS WebAssembly** (isolated inside a Web Worker), and a **Codex App-Server v2 JSON-RPC 2.0** client.
+Browser-native, real-time interactive computational notebook (`v0.4.0`) built with **Vite 8**, **SolidJS**, **Tailwind CSS v4 + DaisyUI v5** (Ocean Sunset light & dark themes + Earthy Forest controls), **CodeMirror 6**, **Apache ECharts 6**, **QuickJS WebAssembly** (isolated inside a Web Worker), and a **Codex App-Server v2 JSON-RPC 2.0** client.
 
 ## Quick Start
 
@@ -28,6 +28,10 @@ Expand the **Export Snapshot** section to download or copy the current experimen
 - **Animated / Multi-Period Time Series** *(default automatically when a `timeline` chart is active)*: `Animated HTML5 (.html)` (`autoPlay: true`), `Animated WebM Video (.webm)` (recorded client-side via `MediaRecorder`), `Multi-Period JSON (.json)` (preserves all `options[]` periods + `code`)
 - **Standalone Display (Single Frame):** `PNG Image (2x)`, `WebP Image`, `SVG Vector`, `Standalone HTML5 (.html)`
 - **Code / Framework Import (Single Frame):** `JSON Snapshot (.json)`, `SolidJS Component (.tsx)`, `React / Preact Component (.tsx)`, `Astro Component (.astro)`, `Next.js Client Component (.tsx)` (`'use client'` + SSR-safe dynamic ECharts import)
+
+## Local Datasets (`data/` & CSV/JSON Upload)
+
+Expand the **Local Datasets** section to load `.csv`, `.tsv`, `.json`, or `.geojson` files either by uploading from your browser or clicking any file placed in the project's `data/` directory (`pnpm dev` & `pnpm preview`). The built-in parser automatically handles BEA/BLS preamble headers, `Legend/Footnotes` footers, and numeric coercion, injecting the full table into QuickJS as `datasets.<key>.rows` while sharing only a compact schema + 3 sample rows with Codex.
 
 ## Connecting to `codex app-server`
 
@@ -61,3 +65,4 @@ pnpm preview    # Preview production bundle locally
 - [docs/adr/0001-quickjs-wasm-worker-sandbox.md](docs/adr/0001-quickjs-wasm-worker-sandbox.md) — QuickJS WASM Web Worker sandbox
 - [docs/adr/0002-codex-app-server-v2-rpc-and-bridge.md](docs/adr/0002-codex-app-server-v2-rpc-and-bridge.md) — Codex App-Server v2 RPC & Vite bridge
 - [docs/adr/0003-client-side-static-snapshot-exports.md](docs/adr/0003-client-side-static-snapshot-exports.md) — Client-side static snapshot exports
+- [docs/adr/0004-local-datasets-and-mcp-api-boundary.md](docs/adr/0004-local-datasets-and-mcp-api-boundary.md) — Local datasets (`data/`) & MCP external API boundary

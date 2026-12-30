@@ -8,6 +8,7 @@ Project-wide conventions for coding agents working in this repository.
   - [0001-quickjs-wasm-worker-sandbox.md](docs/adr/0001-quickjs-wasm-worker-sandbox.md)
   - [0002-codex-app-server-v2-rpc-and-bridge.md](docs/adr/0002-codex-app-server-v2-rpc-and-bridge.md)
   - [0003-client-side-static-snapshot-exports.md](docs/adr/0003-client-side-static-snapshot-exports.md)
+  - [0004-local-datasets-and-mcp-api-boundary.md](docs/adr/0004-local-datasets-and-mcp-api-boundary.md)
 - Formal feature specifications live in `specs/`.
 
 ## Toolchain & Verification Gates
