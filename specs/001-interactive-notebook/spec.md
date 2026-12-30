@@ -4,6 +4,10 @@
 
 Build `jupyter-js`, a browser-native, real-time interactive computational notebook web application targeting macOS 27.3 (`aarch64`) and Chrome 159+.
 
+> **Follow-up specifications:**
+> - [specs/002-ocean-sunset-layout/tasks.md](../002-ocean-sunset-layout/tasks.md) — Ocean Sunset light/dark themes, X/Y scrolling, collapsible vertical accordion workspace, dynamic `@param` labels, offline USA GeoJSON, and Blank Canvas preset.
+> - [specs/003-static-snapshot-exports/spec.md](../003-static-snapshot-exports/spec.md) — 100% client-side single-frame static snapshot exports (JSON, PNG 2x, WebP, Standalone HTML5, SVG, SolidJS, React/Preact, Astro, Next.js).
+
 ## Technical Stack
 
 - **Package Manager:** `pnpm` (all files, builds, and caches strictly within the project root).

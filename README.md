@@ -1,6 +1,8 @@
 # jupyter-js
 
-Browser-native, real-time interactive computational notebook built with **Vite 8**, **SolidJS**, **Tailwind CSS v4 + DaisyUI v5** (Ocean Sunset light & dark themes), **CodeMirror 6**, **Apache ECharts 6**, **QuickJS WebAssembly** (isolated inside a Web Worker), and a **Codex App-Server v2 JSON-RPC 2.0** client.
+![jupyter-js interactive computational notebook hero](assets/hero.png)
+
+Browser-native, real-time interactive computational notebook (`v0.1.0`) built with **Vite 8**, **SolidJS**, **Tailwind CSS v4 + DaisyUI v5** (Ocean Sunset light & dark themes + Earthy Forest controls), **CodeMirror 6**, **Apache ECharts 6**, **QuickJS WebAssembly** (isolated inside a Web Worker), and a **Codex App-Server v2 JSON-RPC 2.0** client.
 
 ## Quick Start
 
@@ -12,12 +14,19 @@ pnpm dev
 Open the local Vite URL in Chrome. Use the top-right **Light / Dark** toggle to switch between Ocean Sunset themes, and expand/collapse any section (**Visualization**, **Notebook Code Cell**, **Agent Prompt**, and **Codex App-Server Connection**).
 
 Four starter presets are available immediately offline:
-1. **Parametric Signal & Pie** — 60fps DaisyUI sliders updating a damped signal and linked pie chart (`echarts.connect()`).
+1. **Parametric Signal & Pie** — 60fps sliders updating a damped signal and linked pie chart (`echarts.connect()`).
 2. **Geospatial Time Series** — Offline GeoJSON (`world-regions` & `usa` scopes) + ECharts native `timeline` scrubbing.
 3. **Infinite Loop Safety** — Loads cleanly, then toggle **Trigger Infinite Loop** on to verify the QuickJS interrupt handler (1500 ms) and main-thread Web Worker watchdog (2500 ms) recovering cleanly without freezing the UI.
 4. **Blank Canvas** — Empty notebook state before any data is calculated.
 
 Press **`Shift+Enter`** inside the CodeMirror 6 editor to execute edits immediately. Cells can return any ECharts 6 chart option and can also register custom GeoJSON maps dynamically via `{ option, maps: { 'my-map': geoJson } }`.
+
+## Static Single-Frame Snapshot Exports
+
+Use the **Export Snapshot** bar underneath the visualization controls to download or copy the current experiment frame **100% client-side** (no inference server required, no external sliders; active `timeline` frame is frozen automatically and referenced GeoJSON maps are bundled):
+
+- **Standalone Display:** `PNG Image (2x)`, `WebP Image`, `SVG Vector`, `Standalone HTML5 (.html)`
+- **Code / Framework Import:** `JSON Snapshot (.json)`, `SolidJS Component (.tsx)`, `React / Preact Component (.tsx)`, `Astro Component (.astro)`, `Next.js Client Component (.tsx)` (`'use client'` + SSR-safe dynamic ECharts import)
 
 ## Connecting to `codex app-server`
 
@@ -41,3 +50,13 @@ pnpm typecheck  # Strict TypeScript check (tsc --noEmit)
 pnpm build      # Production build (emits QuickJS .wasm worker assets)
 pnpm preview    # Preview production bundle locally
 ```
+
+## Architecture & Documentation
+
+- [CONTEXT.md](CONTEXT.md) — Canonical domain glossary
+- [AGENTS.md](AGENTS.md) — Project conventions, verification gates, and merge/semver tagging policy
+- [specs/001-interactive-notebook/spec.md](specs/001-interactive-notebook/spec.md) — Core notebook specification
+- [specs/003-static-snapshot-exports/spec.md](specs/003-static-snapshot-exports/spec.md) — Static snapshot exports specification
+- [docs/adr/0001-quickjs-wasm-worker-sandbox.md](docs/adr/0001-quickjs-wasm-worker-sandbox.md) — QuickJS WASM Web Worker sandbox
+- [docs/adr/0002-codex-app-server-v2-rpc-and-bridge.md](docs/adr/0002-codex-app-server-v2-rpc-and-bridge.md) — Codex App-Server v2 RPC & Vite bridge
+- [docs/adr/0003-client-side-static-snapshot-exports.md](docs/adr/0003-client-side-static-snapshot-exports.md) — Client-side static snapshot exports
