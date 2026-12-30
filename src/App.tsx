@@ -253,23 +253,31 @@ export const App: Component = () => {
     setMissingDatasetKeys(missing);
 
     setRunning(true);
-    const result = await sandbox.run({
-      code: source,
-      params: values,
-      datasets: toSandboxDatasetsMap(currentDatasets),
-    });
-    setRunning(false);
-    setStats(result.stats);
-    setLogs(result.logs);
+    try {
+      const result = await sandbox.run({
+        code: source,
+        params: values,
+        datasets: toSandboxDatasetsMap(currentDatasets),
+      });
+      setStats(result.stats);
+      setLogs(result.logs);
 
-    if (result.ok) {
-      setError(null);
-      if (bumpRevision) {
-        setCodeRevision((v) => v + 1);
+      if (result.ok) {
+        setError(null);
+        if (bumpRevision) {
+          setCodeRevision((v) => v + 1);
+        }
+        setPayload(result.payload);
+      } else if (result.error !== 'Superseded by newer execution request.') {
+        setError({ kind: result.kind, message: result.error });
       }
-      setPayload(result.payload);
-    } else if (result.error !== 'Superseded by newer execution request.') {
-      setError({ kind: result.kind, message: result.error });
+    } catch (err) {
+      setError({
+        kind: 'runtime',
+        message: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      setRunning(false);
     }
   }
 

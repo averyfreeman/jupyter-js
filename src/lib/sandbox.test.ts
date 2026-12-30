@@ -208,4 +208,100 @@ describe('SandboxClient watchdog', () => {
     expect(second.ok).toBe(true);
     client.dispose();
   });
+
+  it('catches synchronous postMessage errors and recovers on subsequent runs', async () => {
+    let calls = 0;
+    const factory = (): WorkerLike => {
+      let onmessage: ((ev: { data: unknown }) => void) | null = null;
+      return {
+        set onmessage(fn) {
+          onmessage = fn;
+        },
+        get onmessage() {
+          return onmessage;
+        },
+        onerror: null,
+        postMessage: (msg: unknown) => {
+          calls++;
+          if (calls === 1) {
+            throw new Error('DataCloneError: object could not be cloned');
+          }
+          const req = msg as { id: number };
+          setTimeout(() => {
+            onmessage?.({
+              data: {
+                id: req.id,
+                result: {
+                  ok: true,
+                  payload: { kind: 'single', option: { title: { text: 'ok' } } },
+                  logs: [],
+                  stats: { transpileMs: 0, evalMs: 1, cacheHit: false },
+                },
+              },
+            });
+          }, 5);
+        },
+        terminate: vi.fn(),
+      };
+    };
+
+    const client = new SandboxClient({ watchdogMs: 100, createWorker: factory });
+    const first = await client.run({ code: 'export function render() { return {}; }', params: {} });
+    expect(first.ok).toBe(false);
+    if (!first.ok) {
+      expect(first.kind).toBe('runtime');
+      expect(first.error).toContain('DataCloneError');
+    }
+
+    const second = await client.run({ code: 'export function render() { return {}; }', params: {} });
+    expect(second.ok).toBe(true);
+    client.dispose();
+  });
+
+  it('respawns worker cleanly if onerror fires before any pending execution', async () => {
+    const workers: WorkerLike[] = [];
+    const factory = (): WorkerLike => {
+      let onmessage: ((ev: { data: unknown }) => void) | null = null;
+      const w: WorkerLike = {
+        set onmessage(fn) {
+          onmessage = fn;
+        },
+        get onmessage() {
+          return onmessage;
+        },
+        onerror: null,
+        postMessage: (msg: unknown) => {
+          const req = msg as { id: number };
+          setTimeout(() => {
+            onmessage?.({
+              data: {
+                id: req.id,
+                result: {
+                  ok: true,
+                  payload: { kind: 'single', option: { title: { text: 'healthy' } } },
+                  logs: [],
+                  stats: { transpileMs: 0, evalMs: 1, cacheHit: false },
+                },
+              },
+            });
+          }, 5);
+        },
+        terminate: vi.fn(),
+      };
+      workers.push(w);
+      return w;
+    };
+
+    const client = new SandboxClient({ watchdogMs: 100, createWorker: factory });
+    expect(workers).toHaveLength(1);
+    // Simulate early startup crash before any run() call
+    workers[0]!.onerror?.({ message: 'Worker failed to load WASM' });
+    expect(workers[0]!.terminate).toHaveBeenCalledTimes(1);
+
+    // Next run() should spawn a fresh worker and succeed
+    const res = await client.run({ code: 'export function render() { return {}; }', params: {} });
+    expect(workers).toHaveLength(2);
+    expect(res.ok).toBe(true);
+    client.dispose();
+  });
 });

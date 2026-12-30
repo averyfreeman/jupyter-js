@@ -57,7 +57,15 @@ export class SandboxClient {
       current.resolve(msg.result);
     };
     worker.onerror = (event) => {
-      if (!this.pending) return;
+      if (!this.pending) {
+        if (this.worker === worker) {
+          worker.onmessage = null;
+          worker.onerror = null;
+          worker.terminate();
+          this.worker = null;
+        }
+        return;
+      }
       const current = this.pending;
       this.pending = null;
       clearTimeout(current.timer);
@@ -128,7 +136,21 @@ export class SandboxClient {
 
       this.pending = { id, resolve, timer };
       const envelope: WorkerRequestEnvelope = { id, request };
-      this.worker?.postMessage(envelope);
+      try {
+        this.worker?.postMessage(envelope);
+      } catch (err) {
+        clearTimeout(timer);
+        if (this.pending?.id === id) {
+          this.pending = null;
+        }
+        resolve({
+          ok: false,
+          kind: 'runtime',
+          error: err instanceof Error ? err.message : String(err),
+          logs: [],
+          stats: { transpileMs: 0, evalMs: 0, cacheHit: false },
+        });
+      }
     });
   }
 
