@@ -16,6 +16,38 @@ export function isSafeDataFilename(name: string): boolean {
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', '::1']);
 
+export function isLoopbackHostHeader(rawHost: string | undefined): boolean {
+  const trimmed = (rawHost ?? '').trim();
+  if (!trimmed || /\s|\//.test(trimmed)) return false;
+  try {
+    const parsed = new URL(`http://${trimmed}`);
+    if (parsed.host.toLowerCase() !== trimmed.toLowerCase()) return false;
+    return LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+export function isTrustedLocalRequest(headers: {
+  origin?: string | string[];
+  host?: string | string[];
+}): boolean {
+  const rawHost = Array.isArray(headers.host) ? headers.host[0] : headers.host;
+  const host = (rawHost ?? '').trim().toLowerCase();
+  if (!isLoopbackHostHeader(host)) return false;
+
+  const rawOrigin = Array.isArray(headers.origin) ? headers.origin[0] : headers.origin;
+  const origin = (rawOrigin ?? '').trim();
+  if (!origin) return true; // Non-browser local client (e.g. curl / CLI)
+  try {
+    const parsed = new URL(origin);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+    return parsed.host.toLowerCase() === host;
+  } catch {
+    return false;
+  }
+}
+
 export function isLoopbackWsUrl(raw: string): boolean {
   try {
     const parsed = new URL(raw.trim());

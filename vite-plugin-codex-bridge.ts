@@ -11,11 +11,12 @@ import {
   DATA_LIST_PATH,
   isLoopbackWsUrl,
   isSafeDataFilename,
+  isTrustedLocalRequest,
 } from './src/lib/codexProxy.ts';
 
 export { CODEX_BRIDGE_PATH, CODEX_PROXY_PATH, DATA_FILE_PATH, DATA_LIST_PATH };
 
-function attachDataMiddleware(
+export function attachDataMiddleware(
   middlewares: Connect.Server,
   projectRoot: string,
 ): void {
@@ -23,13 +24,37 @@ function attachDataMiddleware(
 
   middlewares.use(async (req: IncomingMessage, res: ServerResponse, next: Connect.NextFunction) => {
     const rawUrl = req.url ?? '';
-    if (rawUrl === DATA_LIST_PATH || rawUrl.startsWith(`${DATA_LIST_PATH}?`)) {
+    const isList = rawUrl === DATA_LIST_PATH || rawUrl.startsWith(`${DATA_LIST_PATH}?`);
+    const isFile = rawUrl.startsWith(DATA_FILE_PATH);
+    if (!isList && !isFile) {
+      next();
+      return;
+    }
+
+    if (!isTrustedLocalRequest({ origin: req.headers.origin, host: req.headers.host })) {
+      res.statusCode = 403;
+      res.end('Forbidden: cross-origin or non-loopback request rejected.');
+      return;
+    }
+
+    if (isList) {
       try {
-        const entries = await fs.readdir(dataDir, { withFileTypes: true }).catch(() => []);
+        const realDataDir = await fs.realpath(dataDir).catch(() => null);
+        if (!realDataDir) {
+          res.statusCode = 200;
+          res.setHeader('Content-Type', 'application/json;charset=utf-8');
+          res.end(JSON.stringify({ files: [] }));
+          return;
+        }
+        const entries = await fs.readdir(realDataDir, { withFileTypes: true }).catch(() => []);
         const files: Array<{ name: string; size: number }> = [];
         for (const entry of entries) {
-          if (!entry.isFile() || !isSafeDataFilename(entry.name)) continue;
-          const stat = await fs.stat(path.join(dataDir, entry.name));
+          if (!isSafeDataFilename(entry.name)) continue;
+          const candidate = path.join(realDataDir, entry.name);
+          const realCandidate = await fs.realpath(candidate).catch(() => null);
+          if (!realCandidate || !realCandidate.startsWith(realDataDir + path.sep)) continue;
+          const stat = await fs.stat(realCandidate).catch(() => null);
+          if (!stat || !stat.isFile()) continue;
           files.push({ name: entry.name, size: stat.size });
         }
         files.sort((a, b) => a.name.localeCompare(b.name));
@@ -44,7 +69,7 @@ function attachDataMiddleware(
       return;
     }
 
-    if (rawUrl.startsWith(DATA_FILE_PATH)) {
+    if (isFile) {
       const parsed = new URL(rawUrl, 'http://localhost');
       const name = parsed.searchParams.get('name') ?? '';
       if (!isSafeDataFilename(name)) {
@@ -59,22 +84,28 @@ function attachDataMiddleware(
         return;
       }
       try {
-        const content = await fs.readFile(targetPath, 'utf8');
+        const realDataDir = await fs.realpath(dataDir);
+        const realTarget = await fs.realpath(targetPath);
+        if (!realTarget.startsWith(realDataDir + path.sep)) {
+          res.statusCode = 403;
+          res.end('Forbidden: symlink escapes data/');
+          return;
+        }
+        const content = await fs.readFile(realTarget, 'utf8');
         res.statusCode = 200;
         res.setHeader('Content-Type', 'text/plain;charset=utf-8');
         res.end(content);
-      } catch {
-        res.statusCode = 404;
-        res.end('Dataset not found');
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException)?.code;
+        res.statusCode = code === 'ENOENT' ? 404 : 403;
+        res.end(code === 'ENOENT' ? 'Dataset not found' : 'Forbidden');
       }
       return;
     }
-
-    next();
   });
 }
 
-function attachCodexEndpoints(
+export function attachCodexEndpoints(
   httpServer: Server,
   warn: (msg: string) => void,
 ): void {
@@ -85,14 +116,27 @@ function attachCodexEndpoints(
 
   httpServer.on('upgrade', (req: IncomingMessage, socket, head) => {
     const rawUrl = req.url ?? '';
-    if (rawUrl.startsWith(CODEX_BRIDGE_PATH)) {
+    const isBridge = rawUrl.startsWith(CODEX_BRIDGE_PATH);
+    const isProxy = rawUrl.startsWith(CODEX_PROXY_PATH);
+    if (!isBridge && !isProxy) return;
+
+    if (!isTrustedLocalRequest({ origin: req.headers.origin, host: req.headers.host })) {
+      warn(
+        `[codex-bridge] rejected untrusted WebSocket upgrade (host=${String(req.headers.host ?? '')}, origin=${String(req.headers.origin ?? '')})`,
+      );
+      socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+      socket.destroy();
+      return;
+    }
+
+    if (isBridge) {
       bridgeWss.handleUpgrade(req, socket, head, (ws) => {
         bridgeWss.emit('connection', ws, req);
       });
       return;
     }
 
-    if (rawUrl.startsWith(CODEX_PROXY_PATH)) {
+    if (isProxy) {
       proxyWss.handleUpgrade(req, socket, head, (ws) => {
         proxyWss.emit('connection', ws, req);
       });
