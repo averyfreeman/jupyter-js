@@ -61,6 +61,55 @@ When asked to create or modify a visualization:
    - Uses ONLY pure ES2022 math/data transforms compatible with a QuickJS WASM sandbox (no DOM, no fetch, no imports, no setTimeout). Available global helpers: \`linspace(start, end, count)\`, \`clamp(v, min, max)\`, \`lerp(a, b, t)\`, \`seededRandom(seed)\`.
    - Never returns functions inside the ECharts option (use string formatters like '{b}: {c}') so the option serializes cleanly via JSON.stringify. Prefer the Ocean Sunset palette: #004777, #a30000, #ff7700, #efd28d, #00afb5.`;
 
+export function buildApprovalResponse(
+  approval: PendingApproval,
+  decision: ApprovalDecision,
+): Record<string, unknown> {
+  if (
+    approval.method === 'execCommandApproval' ||
+    approval.method === 'applyPatchApproval'
+  ) {
+    switch (decision) {
+      case 'accept':
+        return { decision: 'approved' };
+      case 'acceptForSession':
+        return { decision: 'approved_for_session' };
+      case 'cancel':
+        return { decision: 'abort' };
+      case 'decline':
+      default:
+        return { decision: { denied: { rejection: 'Declined in jupyter-js' } } };
+    }
+  }
+
+  if (approval.method === 'item/permissions/requestApproval') {
+    if (decision === 'decline' || decision === 'cancel') {
+      return { permissions: {}, scope: 'turn' };
+    }
+    const raw =
+      typeof approval.rawParams === 'object' && approval.rawParams !== null
+        ? (approval.rawParams as Record<string, unknown>)
+        : {};
+    const requested =
+      typeof raw.permissions === 'object' && raw.permissions !== null
+        ? (raw.permissions as Record<string, unknown>)
+        : {};
+    const granted: Record<string, unknown> = {};
+    if (requested.network && typeof requested.network === 'object') {
+      granted.network = requested.network;
+    }
+    if (requested.fileSystem && typeof requested.fileSystem === 'object') {
+      granted.fileSystem = requested.fileSystem;
+    }
+    return {
+      permissions: granted,
+      scope: decision === 'acceptForSession' ? 'session' : 'turn',
+    };
+  }
+
+  return { decision };
+}
+
 function formatApproval(
   id: JsonRpcId,
   method: ApprovalMethod,
@@ -294,11 +343,23 @@ export class CodexRpcClient {
     });
   }
 
-  respondApproval(id: JsonRpcId, decision: ApprovalDecision): void {
+  respondApproval(
+    approvalOrId: PendingApproval | JsonRpcId,
+    decision: ApprovalDecision,
+  ): void {
+    const isApprovalObj =
+      typeof approvalOrId === 'object' &&
+      approvalOrId !== null &&
+      'id' in approvalOrId &&
+      'method' in approvalOrId;
+    const id = isApprovalObj ? approvalOrId.id : approvalOrId;
+    const result = isApprovalObj
+      ? buildApprovalResponse(approvalOrId, decision)
+      : { decision };
     this.sendJson({
       jsonrpc: '2.0',
       id,
-      result: { decision },
+      result,
     });
   }
 

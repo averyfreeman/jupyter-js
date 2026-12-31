@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { CodexRpcClient, type WebSocketLike } from './codexRpc';
+import {
+  CodexRpcClient,
+  buildApprovalResponse,
+  type WebSocketLike,
+} from './codexRpc';
 import type { PendingApproval } from '../types/codex';
 
 class MockWebSocket implements WebSocketLike {
@@ -317,6 +321,101 @@ describe('CodexRpcClient', () => {
     );
     expect(completedItems).toHaveLength(2);
     expect(completedItems[1]?.phase).toBe('final_answer');
+    client.disconnect();
+  });
+
+  it('builds protocol-correct approval payloads for v2, permissions, and legacy methods', async () => {
+    const cmdApproval: PendingApproval = {
+      id: 'a1',
+      method: 'item/commandExecution/requestApproval',
+      title: 'Command',
+      detail: 'ls',
+      rawParams: {},
+    };
+    expect(buildApprovalResponse(cmdApproval, 'accept')).toEqual({ decision: 'accept' });
+    expect(buildApprovalResponse(cmdApproval, 'decline')).toEqual({ decision: 'decline' });
+
+    const fileApproval: PendingApproval = {
+      id: 'a2',
+      method: 'item/fileChange/requestApproval',
+      title: 'File',
+      detail: 'edit',
+      rawParams: {},
+    };
+    expect(buildApprovalResponse(fileApproval, 'acceptForSession')).toEqual({
+      decision: 'acceptForSession',
+    });
+
+    const permApproval: PendingApproval = {
+      id: 'a3',
+      method: 'item/permissions/requestApproval',
+      title: 'Permissions',
+      detail: 'network',
+      rawParams: { permissions: { network: { enabled: true } } },
+    };
+    expect(buildApprovalResponse(permApproval, 'accept')).toEqual({
+      permissions: { network: { enabled: true } },
+      scope: 'turn',
+    });
+    expect(buildApprovalResponse(permApproval, 'acceptForSession')).toEqual({
+      permissions: { network: { enabled: true } },
+      scope: 'session',
+    });
+    expect(buildApprovalResponse(permApproval, 'decline')).toEqual({
+      permissions: {},
+      scope: 'turn',
+    });
+
+    const legacyExec: PendingApproval = {
+      id: 'a4',
+      method: 'execCommandApproval',
+      title: 'Legacy Exec',
+      detail: 'echo hi',
+      rawParams: {},
+    };
+    expect(buildApprovalResponse(legacyExec, 'accept')).toEqual({ decision: 'approved' });
+    expect(buildApprovalResponse(legacyExec, 'acceptForSession')).toEqual({
+      decision: 'approved_for_session',
+    });
+    expect(buildApprovalResponse(legacyExec, 'decline')).toEqual({
+      decision: { denied: { rejection: 'Declined in jupyter-js' } },
+    });
+    expect(buildApprovalResponse(legacyExec, 'cancel')).toEqual({ decision: 'abort' });
+
+    const legacyPatch: PendingApproval = {
+      id: 'a5',
+      method: 'applyPatchApproval',
+      title: 'Legacy Patch',
+      detail: 'patch',
+      rawParams: {},
+    };
+    expect(buildApprovalResponse(legacyPatch, 'accept')).toEqual({ decision: 'approved' });
+
+    // Verify respondApproval(PendingApproval, decision) sends the adapted payload over WS
+    const ws = new MockWebSocket();
+    const client = new CodexRpcClient({ createWebSocket: () => ws });
+    const connectP = client.connect('ws://127.0.0.1:4500');
+    ws.open();
+    await Promise.resolve();
+    ws.receive({ jsonrpc: '2.0', id: ws.sent[0]?.id, result: {} });
+    await new Promise((r) => setTimeout(r, 0));
+    ws.receive({ jsonrpc: '2.0', id: ws.sent[2]?.id, result: { thread: { id: 'thr_ap' } } });
+    await connectP;
+
+    client.respondApproval(permApproval, 'acceptForSession');
+    client.respondApproval(legacyExec, 'decline');
+    expect(ws.sent.slice(-2)).toEqual([
+      {
+        jsonrpc: '2.0',
+        id: 'a3',
+        result: { permissions: { network: { enabled: true } }, scope: 'session' },
+      },
+      {
+        jsonrpc: '2.0',
+        id: 'a4',
+        result: { decision: { denied: { rejection: 'Declined in jupyter-js' } } },
+      },
+    ]);
     client.disconnect();
   });
 });

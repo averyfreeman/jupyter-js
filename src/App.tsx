@@ -646,7 +646,7 @@ export const App: Component = () => {
   function handleApprovalDecision(decision: ApprovalDecision): void {
     const [first, ...rest] = approvalQueue();
     if (!first || !codex) return;
-    codex.respondApproval(first.id, decision);
+    codex.respondApproval(first, decision);
     setApprovalQueue(rest);
   }
 
