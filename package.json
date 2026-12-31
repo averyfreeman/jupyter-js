@@ -1,6 +1,6 @@
 {
   "name": "jupyter-js",
-  "version": "0.4.2",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,7 +9,10 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "docs:check": "typedoc --emit none"
+    "docs:check": "typedoc --emit none",
+    "docs:dev": "pnpm --filter jupyter-js-site dev",
+    "docs:build": "pnpm --filter jupyter-js-site build",
+    "build:pages": "pnpm docs:build && JUPYTER_JS_BASE=/jupyter-js/app/ pnpm exec vite build --outDir site/dist/app"
   },
   "dependencies": {
     "@codemirror/lang-javascript": "^6.2.5",

@@ -1,0 +1,4 @@
+packages:
+  - 'site'
+allowBuilds:
+  sharp: set this to true or false

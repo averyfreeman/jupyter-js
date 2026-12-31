@@ -1,0 +1,43 @@
+---
+title: jupyter-js
+description: Browser-native interactive computational notebook with QuickJS WASM, Apache ECharts 6, CodeMirror 6, and Codex App-Server v2.
+template: splash
+hero:
+  tagline: Interactive computational notebooks running TypeScript safely inside QuickJS WebAssembly, paired with Apache ECharts 6, reactive DaisyUI controls, and local Codex App-Server code generation.
+  image:
+    file: ../../assets/hero.png
+    alt: jupyter-js pastel mascot holding an interactive computational notebook with glowing charts
+  actions:
+    - text: Try the Live Offline Demo
+      link: /jupyter-js/app/
+      icon: right-arrow
+      variant: primary
+    - text: Getting Started
+      link: /jupyter-js/guides/getting-started/
+      icon: open-book
+      variant: secondary
+    - text: API Reference
+      link: /jupyter-js/api/readme/
+      variant: minimal
+---
+
+import { Card, CardGrid } from '@astrojs/starlight/components';
+
+## What makes jupyter-js different
+
+<CardGrid stagger>
+  <Card title="Zero Main-Thread eval" icon="approve-check-circle">
+    Every Notebook Cell runs inside a dedicated QuickJS WebAssembly Web Worker with a 64 MB heap cap, 1500 ms CPU interrupt handler, 2500 ms main-thread watchdog, and zero DOM/network access.
+  </Card>
+  <Card title="Reactive @param Controls" icon="setting">
+    Declare `// @param` comments at the top of any TypeScript cell to generate live sliders, toggles, and selects that re-evaluate at 60fps with cached Sucrase transpilation.
+  </Card>
+  <Card title="Local Datasets & Offline Maps" icon="document">
+    Drop BEA/BLS CSV, TSV, or JSON files into `data/` for automatic startup loading (or upload directly in the browser) alongside pre-registered `world-regions` and `usa` GeoJSON maps.
+  </Card>
+  <Card title="Client-Side Static & Animated Exports" icon="external">
+    Export single frames or full multi-period `timeline` animations as HTML5, WebM video, 2x PNG, WebP, SVG, JSON, SolidJS, React, Astro, or Next.js components — 100% client-side.
+  </Card>
+</CardGrid>
+
+> **Offline demo note:** The [live demo](/jupyter-js/app/) runs QuickJS WASM, all 4 starter presets, browser CSV/JSON uploads, Work History, and client-side exports right in your browser. Run `pnpm dev` locally to enable `data/` auto-discovery and `codex app-server` AI generation.

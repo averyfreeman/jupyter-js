@@ -1,0 +1,15 @@
+/* Ocean Sunset accent overrides for Starlight */
+:root {
+  --sl-color-accent-low: #e4f0f7;
+  --sl-color-accent: #004777;
+  --sl-color-accent-high: #a30000;
+}
+
+:root[data-theme='dark'] {
+  --sl-color-accent-low: #0a2236;
+  --sl-color-accent: #ff7700;
+  --sl-color-accent-high: #efd28d;
+  --sl-color-bg: #071928;
+  --sl-color-bg-nav: #0a2236;
+  --sl-color-bg-sidebar: #0a2236;
+}
