@@ -21,11 +21,11 @@
 - Modify: `.gitignore`
 - Modify: `package.json`
 
-- [ ] **Step 1: Write hardened `scripts/install-codex-bindings.sh` fixing `${VENDOR}` -> `${VERSION}`, adding `set -euo pipefail`, `$1` validation (`ts` | `json-schema`), `--force`, and `vendor/openai/codex/current/{ts,json-schema}` symlink**
-- [ ] **Step 2: Add `vendor/` to `.gitignore` and add `codex:bindings` / `codex:bindings:schema` scripts to `package.json`**
-- [ ] **Step 3: Execute both `pnpm codex:bindings` and `pnpm codex:bindings:schema` locally to verify generation + symlinks and verify `git status` ignores `vendor/`**
-- [ ] **Step 4: Run `pnpm test && pnpm typecheck && pnpm build`**
-- [ ] **Step 5: Commit atomically referencing `#56`**
+- [x] **Step 1: Write hardened `scripts/install-codex-bindings.sh` fixing `${VENDOR}` -> `${VERSION}`, adding `set -euo pipefail`, `$1` validation (`ts` | `json-schema`), `--force`, and `vendor/openai/codex/current/{ts,json-schema}` symlink**
+- [x] **Step 2: Add `vendor/` to `.gitignore` and add `codex:bindings` / `codex:bindings:schema` scripts to `package.json`**
+- [x] **Step 3: Execute both `pnpm codex:bindings` and `pnpm codex:bindings:schema` locally to verify generation + symlinks and verify `git status` ignores `vendor/`**
+- [x] **Step 4: Run `pnpm test && pnpm typecheck && pnpm build`**
+- [x] **Step 5: Commit atomically referencing `#56`**
 
 ---
 
@@ -38,11 +38,11 @@
 - Modify: `src/lib/codexRpc.ts`
 - Create: `src/lib/codexProtocolConformance.test.ts`
 
-- [ ] **Step 1: Write `src/types/codexProtocol.ts` with complete TSDoc covering all wire payloads sent/received by `CodexRpcClient`**
-- [ ] **Step 2: Type `src/lib/codexRpc.ts` (`buildApprovalResponse`, `initialize`, `thread/start`, `turn/start`) against `src/types/codexProtocol.ts`**
-- [ ] **Step 3: Write `src/lib/codexProtocolConformance.test.ts` verifying always-on invariants plus conditional in-memory TypeScript assignability against `vendor/openai/codex/current/ts` and runtime JSON-Schema validation against `vendor/openai/codex/current/json-schema`**
-- [ ] **Step 4: Run `pnpm test && pnpm typecheck && pnpm build`**
-- [ ] **Step 5: Commit atomically referencing `#57`**
+- [x] **Step 1: Write `src/types/codexProtocol.ts` with complete TSDoc covering all wire payloads sent/received by `CodexRpcClient`**
+- [x] **Step 2: Type `src/lib/codexRpc.ts` (`buildApprovalResponse`, `initialize`, `thread/start`, `turn/start`) against `src/types/codexProtocol.ts`**
+- [x] **Step 3: Write `src/lib/codexProtocolConformance.test.ts` verifying always-on invariants plus conditional in-memory TypeScript assignability against `vendor/openai/codex/current/ts` and runtime JSON-Schema validation against `vendor/openai/codex/current/json-schema`**
+- [x] **Step 4: Run `pnpm test && pnpm typecheck && pnpm build`**
+- [x] **Step 5: Commit atomically referencing `#57`**
 
 ---
 
@@ -55,11 +55,11 @@
 - Modify: `src/App.tsx`
 - Modify: `src/components/ExportBar.tsx`
 
-- [ ] **Step 1: Configure `build.rolldownOptions.output.codeSplitting.groups` (`vendor-echarts`, `vendor-codemirror`, `vendor-solid`) and `chunkSizeWarningLimit: 1200` in `vite.config.ts`**
-- [ ] **Step 2: Lazy-load `CodeCell` via SolidJS `lazy()` + `<Suspense>` in `src/App.tsx`**
-- [ ] **Step 3: Dynamically import `snapshotFreeze`, `snapshotExporters`, and `visualExporter` on demand in `src/components/ExportBar.tsx`**
-- [ ] **Step 4: Run `pnpm test && pnpm typecheck && pnpm build` and verify main entry chunk < 120 kB with zero chunk warnings**
-- [ ] **Step 5: Commit atomically referencing `#58`**
+- [x] **Step 1: Configure `build.rolldownOptions.output.codeSplitting.groups` (`vendor-echarts`, `vendor-codemirror`, `vendor-solid`) and `chunkSizeWarningLimit: 1200` in `vite.config.ts`**
+- [x] **Step 2: Lazy-load `CodeCell` via SolidJS `lazy()` + `<Suspense>` in `src/App.tsx`**
+- [x] **Step 3: Dynamically import `snapshotFreeze`, `snapshotExporters`, and `visualExporter` on demand in `src/components/ExportBar.tsx`**
+- [x] **Step 4: Run `pnpm test && pnpm typecheck && pnpm build` and verify main entry chunk < 120 kB with zero chunk warnings**
+- [x] **Step 5: Commit atomically referencing `#58`**
 
 ---
 
@@ -75,10 +75,10 @@
 - Create: `src/components/ApprovalModal.test.tsx`
 - Create: `src/components/ExportBar.test.tsx`
 
-- [ ] **Step 1: Install `@solidjs/testing-library` and `jsdom` as devDependencies and configure Vitest 5 `test.projects` (`unit` Node + `dom` jsdom)**
-- [ ] **Step 2: Implement all 5 DOM component test suites covering real SolidJS rendering and user interactions**
-- [ ] **Step 3: Run `pnpm test && pnpm typecheck && pnpm build`**
-- [ ] **Step 4: Commit atomically referencing `#59`**
+- [x] **Step 1: Install `@solidjs/testing-library` and `jsdom` as devDependencies and configure Vitest 5 `test.projects` (`unit` Node + `dom` jsdom)**
+- [x] **Step 2: Implement all 5 DOM component test suites covering real SolidJS rendering and user interactions**
+- [x] **Step 3: Run `pnpm test && pnpm typecheck && pnpm build`**
+- [x] **Step 4: Commit atomically referencing `#59`**
 
 ---
 
@@ -90,7 +90,7 @@
 - Modify: `typedoc.json`, `site/astro.config.mjs`, `package.json`, `site/package.json`
 - Modify: `README.md`, `PLAN.md`, `docs/blueprints/README.md`, `site/src/content/docs/guides/codex-integration.md`, `site/src/content/docs/guides/getting-started.md`, `specs/012-bindings-splitting-dom-tests/tasks.md`
 
-- [ ] **Step 1: Register `src/types/codexProtocol.ts` in `typedoc.json` and `site/astro.config.mjs`**
-- [ ] **Step 2: Update docs and bump `package.json` + `site/package.json` to `0.6.0`**
-- [ ] **Step 3: Run full verification (`pnpm test && pnpm typecheck && pnpm build && pnpm docs:check && pnpm build:pages`)**
-- [ ] **Step 4: Commit atomically referencing `#60`, merge to `main`, tag `v0.6.0`, push `--tags`, verify Pages CI, and close `#56`–`#60`**
+- [x] **Step 1: Register `src/types/codexProtocol.ts` in `typedoc.json` and `site/astro.config.mjs`**
+- [x] **Step 2: Update docs and bump `package.json` + `site/package.json` to `0.6.0`**
+- [x] **Step 3: Run full verification (`pnpm test && pnpm typecheck && pnpm build && pnpm docs:check && pnpm build:pages`)**
+- [x] **Step 4: Commit atomically referencing `#60`, merge to `main`, tag `v0.6.0`, push `--tags`, verify Pages CI, and close `#56`–`#60`**

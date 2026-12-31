@@ -2,7 +2,7 @@
 
 ![jupyter-js interactive computational notebook hero](assets/hero.png)
 
-Browser-native, real-time interactive computational notebook (`v0.5.0`) built with **Vite 8**, **SolidJS**, **Tailwind CSS v4 + DaisyUI v5** (Ocean Sunset light & dark themes + Earthy Forest controls), **CodeMirror 6**, **Apache ECharts 6**, **QuickJS WebAssembly** (isolated inside a Web Worker), and a **Codex App-Server v2 JSON-RPC 2.0** client.
+Browser-native, real-time interactive computational notebook (`v0.6.0`) built with **Vite 8**, **SolidJS**, **Tailwind CSS v4 + DaisyUI v5** (Ocean Sunset light & dark themes + Earthy Forest controls), **CodeMirror 6**, **Apache ECharts 6**, **QuickJS WebAssembly** (isolated inside a Web Worker), and a **Codex App-Server v2 JSON-RPC 2.0** client.
 
 - **Documentation & API Reference:** [https://averyfreeman.github.io/jupyter-js](https://averyfreeman.github.io/jupyter-js)
 - **Live Offline Demo:** [https://averyfreeman.github.io/jupyter-js/app/](https://averyfreeman.github.io/jupyter-js/app/)
@@ -53,13 +53,15 @@ Toggle **Vite Stdio Bridge** on and click **Connect**. The Vite plugin (`vite-pl
 ## Scripts
 
 ```bash
-pnpm test        # Run Vitest unit, security, and QuickJS sandbox integration tests
-pnpm typecheck   # Strict TypeScript check (tsc --noEmit)
-pnpm build       # Production build (emits QuickJS .wasm worker assets)
-pnpm preview     # Preview production bundle locally
-pnpm docs:check  # Strict TypeDoc validation across all public TypeScript exports
-pnpm docs:dev    # Preview Astro Starlight docs site locally
-pnpm build:pages # Build Starlight docs + static /app/ live demo into site/dist/
+pnpm test                 # Run Vitest unit (Node) and dom (jsdom + @solidjs/testing-library) projects
+pnpm typecheck            # Strict TypeScript check (tsc --noEmit)
+pnpm build                # Production build (Rolldown code splitting + QuickJS .wasm worker assets)
+pnpm preview              # Preview production bundle locally
+pnpm codex:bindings       # Generate local TypeScript Codex protocol bindings into git-ignored vendor/
+pnpm codex:bindings:schema # Generate local JSON-Schema Codex bindings into git-ignored vendor/
+pnpm docs:check           # Strict TypeDoc validation across all public TypeScript exports
+pnpm docs:dev             # Preview Astro Starlight docs site locally
+pnpm build:pages          # Build Starlight docs + static /app/ live demo into site/dist/
 ```
 
 ## Architecture & Documentation

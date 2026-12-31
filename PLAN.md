@@ -17,6 +17,7 @@
 - **`v0.4.1`:** [specs/009-execution-and-dataset-reliability/tasks.md](specs/009-execution-and-dataset-reliability/tasks.md) — Startup `data/` auto-load, ECharts render error boundary & dynamic map refresh, Codex `item/completed` reconciliation & fence hardening, `SandboxClient` guards (`#41`–`#45`).
 - **`v0.4.2`:** [specs/010-security-protocol-hardening/tasks.md](specs/010-security-protocol-hardening/tasks.md) — Dev-server Origin/Host trust boundary & `realpath` containment, protocol-accurate approval responses, headless controllers (`src/controllers/`), `__APP_VERSION__`, script escaping, and ADR 0005 (`#46`–`#50`).
 - **`v0.5.0`:** [specs/011-docs-site-and-pages/tasks.md](specs/011-docs-site-and-pages/tasks.md) — Core-component blueprint (`docs/blueprints/README.md`), complete TypeScript TSDoc + strict `pnpm docs:check` gate, Astro Starlight + `starlight-typedoc` docs site, static `/app/` live demo, and GitHub Pages publication (`#51`–`#55`).
+- **`v0.6.0`:** [specs/012-bindings-splitting-dom-tests/tasks.md](specs/012-bindings-splitting-dom-tests/tasks.md) — Tracked `scripts/install-codex-bindings.sh` (`ts` & `json-schema`, git-ignored `vendor/`), `src/types/codexProtocol.ts` + local TS/JSON-Schema conformance tests, Rolldown vendor chunk splitting + lazy `CodeCell`/`ExportBar`, and Vitest 5 dual `unit`/`dom` `@solidjs/testing-library` suites (`#56`–`#60`).
 
 ## Global Constraints
 - Package manager: `pnpm` only; keep all project files and caches inside the workspace root.

@@ -51,12 +51,12 @@ flowchart TD
   Types -.-> UI
 ```
 
-**Primary Test Seams (19 Vitest suites running cleanly in Node without a browser):**
+**Primary Test Seams (25 Vitest suites across dual `unit` Node and `dom` jsdom projects):**
 - `QuickJSSandboxCore` executes directly in Node via `getQuickJS()` (bypassing browser Web Worker instantiation) while `SandboxClient` accepts an injectable `createWorker` factory.
-- `CodexRpcClient` accepts an injectable `createWebSocket` factory and exports `buildApprovalResponse` as a pure function.
+- `CodexRpcClient` accepts an injectable `createWebSocket` factory, exports `buildApprovalResponse` as a pure function, and verifies `src/types/codexProtocol.ts` against optional local `vendor/openai/codex/current/{ts,json-schema}` bindings when installed via `scripts/install-codex-bindings.sh`.
 - All 4 controllers (`src/controllers/*.ts`) accept injected `fetchFn`, `storage`, `runSandbox`, and `createClient` dependencies.
 - `attachCodexEndpoints` and `attachDataMiddleware` mount on real ephemeral `node:http` servers for live CSWSH and symlink-containment regression tests.
-- `EChartCanvas` pure helpers (`applyChartThemeDefaults`, `registerDynamicMaps`, `shouldUseNotMerge`, `isValidGeoJson`) and ECharts 6 SSR SVG rendering run in Node tests.
+- SolidJS components (`DatasetsPanel`, `ParamControls`, `EChartCanvas`, `ApprovalModal`, `ExportBar`) render in the Vitest `dom` project (`jsdom` + `@solidjs/testing-library`).
 
 ## Documentation Priority (Top 5 Public Surfaces to Document First)
 1. **`src/types/*.ts` (`sandbox.ts`, `codex.ts`, `dataset.ts`, `params.ts`, `export.ts`)** — Canonical domain contracts crossing every worker, RPC, dataset, and export boundary.
@@ -67,7 +67,7 @@ flowchart TD
 
 ## Open Questions & Excluded Paths
 - **Confirmed Language Override:** TypeScript / TSX TSDoc (`/** ... */`) on exported public symbols across `src/` and `vite-plugin-codex-bridge.ts`.
-- **Excluded from docstring writes & API generation:** `node_modules/`, `dist/`, `site/dist/`, `.worktrees/`, `.task-runner/`, `.hermes/`, `data/*.csv`, `pnpm-lock.yaml`, `assets/`, `**/*.test.ts`, raw coordinate arrays inside `src/data/*.ts` (module header only), and embedded preset source strings inside `src/presets/index.ts`.
+- **Excluded from docstring writes & API generation:** `node_modules/`, `dist/`, `vendor/`, `site/dist/`, `.worktrees/`, `.task-runner/`, `.hermes/`, `data/*.csv`, `pnpm-lock.yaml`, `assets/`, `**/*.test.ts`, `**/*.test.tsx`, raw coordinate arrays inside `src/data/*.ts` (module header only), and embedded preset source strings inside `src/presets/index.ts`.
 
 ## Handoff
 This blueprint guides `spit-roast:add-docstrings` (Tasks 2–3 of `specs/011-docs-site-and-pages/tasks.md`) and `spit-roast:build-docs` (Task 4), ensuring generated TypeDoc API references align directly with canonical domain terminology in [CONTEXT.md](../../CONTEXT.md) and ADRs `0001`–`0005`.

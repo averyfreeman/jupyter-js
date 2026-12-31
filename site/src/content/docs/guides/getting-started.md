@@ -42,9 +42,11 @@ Use the top-bar **Presets** dropdown to try all four starter notebooks immediate
 ## Common Scripts
 
 ```bash
-pnpm test        # Run all Vitest unit, security, and QuickJS integration suites
-pnpm typecheck   # Strict TypeScript check (tsc --noEmit)
-pnpm build       # Production client bundle + QuickJS .wasm worker assets
-pnpm docs:check  # Strict TypeDoc validation across all public TypeScript exports
-pnpm build:pages # Build Starlight docs site + static /app/ live demo into site/dist/
+pnpm test                  # Run Vitest unit (Node) + dom (jsdom + @solidjs/testing-library) projects
+pnpm typecheck             # Strict TypeScript check (tsc --noEmit)
+pnpm build                 # Production bundle with Rolldown chunk splitting + QuickJS .wasm worker assets
+pnpm codex:bindings        # Optional: generate local Codex TS bindings into git-ignored vendor/
+pnpm codex:bindings:schema # Optional: generate local Codex JSON-Schema bindings into git-ignored vendor/
+pnpm docs:check            # Strict TypeDoc validation across all public TypeScript exports
+pnpm build:pages           # Build Starlight docs site + static /app/ live demo into site/dist/
 ```

@@ -28,6 +28,7 @@ export default defineConfig({
           entryPoints: [
             '../src/types/sandbox.ts',
             '../src/types/codex.ts',
+            '../src/types/codexProtocol.ts',
             '../src/types/dataset.ts',
             '../src/types/params.ts',
             '../src/types/export.ts',

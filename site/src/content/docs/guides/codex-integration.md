@@ -27,3 +27,15 @@ Toggle **Vite Stdio Bridge** on and click **Connect**. The Vite plugin exposes `
 - **Context & Cache (ON by default):** Skips resending unchanged cell code on follow-up turns within the same thread and memoizes identical prompt + code + dataset turns locally.
 - **Separated Agent Message & Code Stream:** Reconciles multi-item `commentary` + `final_answer` streams (`item/started`, `item/agentMessage/delta`, `item/completed`), displaying conversational prose above the scrollable code stream with a floating **↓ Jump to bottom** button.
 - **Approval Modal:** Server-initiated approvals (`item/commandExecution/requestApproval`, `item/fileChange/requestApproval`, `item/permissions/requestApproval`, and legacy `execCommandApproval` / `applyPatchApproval`) pause for explicit user review and respond with protocol-exact payloads via `buildApprovalResponse()`.
+
+## Verifying Local Codex Protocol Bindings
+
+If you upgrade your local `codex` CLI and want to verify that `jupyter-js`'s wire types (`src/types/codexProtocol.ts`) and approval replies still conform to your installed version:
+
+```bash
+pnpm codex:bindings         # Generates TS bindings into git-ignored vendor/openai/codex/<ver>/bindings/ts
+pnpm codex:bindings:schema  # Generates JSON schemas into git-ignored vendor/openai/codex/<ver>/bindings/json-schema
+pnpm test                   # Automatically runs TS assignability & JSON-Schema conformance checks when vendor/ is present
+```
+
+Generated `vendor/` files are git-ignored so CI and contributors without `codex` installed continue to build and test cleanly.
