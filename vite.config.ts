@@ -22,5 +22,27 @@ export default defineConfig({
   },
   build: {
     target: 'es2022',
+    // vendor-echarts holds full ECharts 6 (~1.1 MB) so Codex cells can render any chart type dynamically
+    chunkSizeWarningLimit: 1200,
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: 'vendor-echarts',
+              test: /node_modules[\\/](echarts|zrender)[\\/]/,
+            },
+            {
+              name: 'vendor-codemirror',
+              test: /node_modules[\\/](codemirror|@codemirror|@lezer)[\\/]/,
+            },
+            {
+              name: 'vendor-solid',
+              test: /node_modules[\\/]solid-js[\\/]/,
+            },
+          ],
+        },
+      },
+    },
   },
 });

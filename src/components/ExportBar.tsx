@@ -13,15 +13,7 @@ import {
 import type { ParamValues } from '../types/params';
 import type { ChartPayload } from '../types/sandbox';
 import type { ThemeMode } from '../lib/theme';
-import { freezeSnapshot } from '../lib/snapshotFreeze';
-import { generateTextExport } from '../lib/snapshotExporters';
-import {
-  renderFramesToWebmBlob,
-  renderSnapshotToRasterBlob,
-  renderSnapshotToSvg,
-  triggerBlobDownload,
-  type ChartCaptureHandle,
-} from '../lib/visualExporter';
+import type { ChartCaptureHandle } from '../lib/visualExporter';
 
 /** Props accepted by {@link ExportBar}. */
 export interface ExportBarProps {
@@ -71,8 +63,9 @@ export const ExportBar: Component<ExportBarProps> = (props) => {
   const selectedMeta = () =>
     EXPORT_FORMATS.find((f) => f.id === selected()) ?? EXPORT_FORMATS[0]!;
 
-  function buildFrozen(preserveTimeline = false) {
+  async function buildFrozen(preserveTimeline = false) {
     if (!props.payload) return null;
+    const { freezeSnapshot } = await import('../lib/snapshotFreeze');
     const handle = props.captureHandle();
     return freezeSnapshot({
       payload: props.payload,
@@ -87,12 +80,15 @@ export const ExportBar: Component<ExportBarProps> = (props) => {
   async function handleDownload(): Promise<void> {
     const fmt = selected();
     const isMultiPeriod = fmt === 'html-animated' || fmt === 'json-timeseries';
-    const snapshot = buildFrozen(isMultiPeriod);
-    if (!snapshot) return;
+    if (!props.payload) return;
     setBusy(true);
     setStatus(fmt === 'webm' ? 'Recording timeline frames...' : '');
 
     try {
+      const snapshot = await buildFrozen(isMultiPeriod);
+      if (!snapshot) return;
+
+      const visualMod = await import('../lib/visualExporter');
       if (fmt === 'webm') {
         const handle = props.captureHandle();
         if (!handle) throw new Error('Chart canvas not ready for recording.');
@@ -101,36 +97,37 @@ export const ExportBar: Component<ExportBarProps> = (props) => {
           typeof props.params.playSpeed === 'number'
             ? props.params.playSpeed
             : 800;
-        const blob = await renderFramesToWebmBlob(
+        const blob = await visualMod.renderFramesToWebmBlob(
           frames,
           snapshot.backgroundColor,
           Math.min(1200, Math.max(300, speed * 0.6)),
         );
         const filename = `${snapshot.slug}.webm`;
-        triggerBlobDownload(blob, filename);
+        visualMod.triggerBlobDownload(blob, filename);
         setStatus(`Saved ${filename} (${frames.length} frames)`);
       } else if (fmt === 'png' || fmt === 'webp') {
         const handle = props.captureHandle();
         const dataUrls = handle?.getChartDataUrls(snapshot.backgroundColor) ?? [];
-        const blob = await renderSnapshotToRasterBlob(
+        const blob = await visualMod.renderSnapshotToRasterBlob(
           dataUrls,
           snapshot.backgroundColor,
           fmt,
         );
         const filename = `${snapshot.slug}.${fmt}`;
-        triggerBlobDownload(blob, filename);
+        visualMod.triggerBlobDownload(blob, filename);
         setStatus(`Saved ${filename}`);
       } else if (fmt === 'svg') {
-        const svg = renderSnapshotToSvg(snapshot);
+        const svg = visualMod.renderSnapshotToSvg(snapshot);
         const filename = `${snapshot.slug}.svg`;
-        triggerBlobDownload(
+        visualMod.triggerBlobDownload(
           new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }),
           filename,
         );
         setStatus(`Saved ${filename}`);
       } else {
+        const { generateTextExport } = await import('../lib/snapshotExporters');
         const artifact = generateTextExport(snapshot, fmt as TextExportFormat);
-        triggerBlobDownload(
+        visualMod.triggerBlobDownload(
           new Blob([artifact.content], { type: artifact.mimeType }),
           artifact.filename,
         );
@@ -146,16 +143,20 @@ export const ExportBar: Component<ExportBarProps> = (props) => {
   async function handleCopy(): Promise<void> {
     const fmt = selected();
     const isMultiPeriod = fmt === 'html-animated' || fmt === 'json-timeseries';
-    const snapshot = buildFrozen(isMultiPeriod);
-    if (!snapshot || !selectedMeta().copyable) return;
+    if (!props.payload || !selectedMeta().copyable) return;
     setBusy(true);
     setStatus('');
 
     try {
+      const snapshot = await buildFrozen(isMultiPeriod);
+      if (!snapshot) return;
       const text =
         fmt === 'svg'
-          ? renderSnapshotToSvg(snapshot)
-          : generateTextExport(snapshot, fmt as TextExportFormat).content;
+          ? (await import('../lib/visualExporter')).renderSnapshotToSvg(snapshot)
+          : (await import('../lib/snapshotExporters')).generateTextExport(
+              snapshot,
+              fmt as TextExportFormat,
+            ).content;
       await navigator.clipboard.writeText(text);
       setStatus(`Copied ${selectedMeta().label} to clipboard`);
     } catch (err) {

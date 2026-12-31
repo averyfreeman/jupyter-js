@@ -4,15 +4,18 @@
  *
  * @module
  */
-import { createSignal, For, onCleanup, onMount, Show, type Component } from 'solid-js';
+import { createSignal, For, lazy, onCleanup, onMount, Show, Suspense, type Component } from 'solid-js';
 import { AccordionSection } from './components/AccordionSection';
 import { AgentPromptBar } from './components/AgentPromptBar';
 import { ApprovalModal } from './components/ApprovalModal';
-import { CodeCell } from './components/CodeCell';
 import { DatasetsPanel } from './components/DatasetsPanel';
 import { EChartCanvas, type TimelineStatus } from './components/EChartCanvas';
 import { ExportBar } from './components/ExportBar';
 import { ParamControls } from './components/ParamControls';
+
+const CodeCell = lazy(() =>
+  import('./components/CodeCell').then((m) => ({ default: m.CodeCell })),
+);
 import { createCodexSession } from './controllers/codexSession';
 import { createDatasetsController } from './controllers/datasetsController';
 import { createExecutionController } from './controllers/executionController';
@@ -428,21 +431,29 @@ export const App: Component = () => {
             </>
           }
         >
-          <CodeCell
-            code={historyCtrl.code()}
-            themeMode={themeMode()}
-            onChange={historyCtrl.handleCodeChange}
-            onRun={() => {
-              cancelPendingParamRun();
-              void execution.execute(
-                historyCtrl.code(),
-                historyCtrl.paramValues(),
-                { forceReset: true },
-              );
-            }}
-            error={execution.error()}
-            logs={execution.logs()}
-          />
+          <Suspense
+            fallback={
+              <div class="p-4 text-xs font-mono opacity-60">
+                Loading TypeScript editor…
+              </div>
+            }
+          >
+            <CodeCell
+              code={historyCtrl.code()}
+              themeMode={themeMode()}
+              onChange={historyCtrl.handleCodeChange}
+              onRun={() => {
+                cancelPendingParamRun();
+                void execution.execute(
+                  historyCtrl.code(),
+                  historyCtrl.paramValues(),
+                  { forceReset: true },
+                );
+              }}
+              error={execution.error()}
+              logs={execution.logs()}
+            />
+          </Suspense>
         </AccordionSection>
 
         {/* 3. Bottom: Agent Prompt + Nested Compact Codex Setup (Open by default) */}
