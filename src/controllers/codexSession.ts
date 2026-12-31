@@ -1,3 +1,9 @@
+/**
+ * Headless controller managing the Codex App-Server session lifecycle, dynamic model/effort
+ * selection, Context & Cache prompt memoization, streaming buffers, and approval queues (ADR 0005).
+ *
+ * @module
+ */
 import { createSignal, type Accessor } from 'solid-js';
 import {
   buildPromptCacheKey,
@@ -18,54 +24,103 @@ import type {
 } from '../types/codex';
 import type { ExecutionError } from './executionController';
 
+/** Narrow RPC client surface consumed by {@link createCodexSession} for testability. */
 export interface CodexClientLike {
+  /** Opens and handshakes a WebSocket connection to `codex app-server`. */
   connect(url: string): Promise<void>;
+  /** Lists visible Codex models and supported reasoning efforts. */
   listModels(): Promise<CodexModelInfo[]>;
+  /** Starts a new inference turn on the active thread. */
   sendPrompt(prompt: string, codeOrOptions?: string | SendPromptOptions): Promise<void>;
+  /** Interrupts the active inference turn. */
   interruptTurn(): Promise<void>;
+  /** Responds to a queued approval request using protocol-appropriate formatting. */
   respondApproval(approval: PendingApproval, decision: ApprovalDecision): void;
+  /** Disconnects the WebSocket and resets client thread state. */
   disconnect(): void;
 }
 
+/** Injectable dependencies for {@link createCodexSession}. */
 export interface CodexSessionDeps {
+  /** Optional storage override for persisted model/effort/cache preferences. */
   storage?: StorageLike | null;
+  /** Optional RPC client factory override for unit tests. */
   createClient?: (callbacks: CodexRpcCallbacks) => CodexClientLike;
+  /** Returns the active Notebook Cell TypeScript code. */
   getCurrentCode: () => string;
+  /** Returns the compact dataset schema summary for Codex prompt injection. */
   getDatasetsContext: () => string;
+  /** Returns the active sandbox or ECharts error for one-click "Ask Codex to Fix Error". */
   getSandboxError: () => ExecutionError | null;
+  /** Invoked when a turn finishes with Markdown ready for code extraction and execution. */
   onAgentCodeReady: (markdown: string, promptLabel: string) => void;
+  /** Optional callback for transient turn status notices (e.g. interrupted turns). */
   onNotice?: (message: string) => void;
 }
 
+/** Reactive state and actions exposed by {@link createCodexSession}. */
 export interface CodexSession {
+  /** Configured direct WebSocket URL (default: `'ws://127.0.0.1:4500'`). */
   wsUrl: Accessor<string>;
+  /** Updates the target WebSocket URL. */
   setWsUrl: (url: string) => void;
+  /** Whether to connect via the Vite dev-server stdio bridge (`/__codex_bridge`). */
   useDevBridge: Accessor<boolean>;
+  /** Toggles between direct/proxied WebSocket mode and Vite stdio bridge mode. */
   setUseDevBridge: (useBridge: boolean) => void;
+  /** Current WebSocket & handshake state. */
   connectionState: Accessor<ConnectionState>;
+  /** Human-readable connection or server error detail. */
   connectionMessage: Accessor<string>;
+  /** Dynamically queried Codex model catalog. */
   models: Accessor<CodexModelInfo[]>;
+  /** Active model identifier persisted in `localStorage`. */
   selectedModel: Accessor<string>;
+  /** Active reasoning effort identifier persisted in `localStorage`. */
   selectedEffort: Accessor<string>;
+  /** Whether prompt thread-context reuse and local response caching are enabled. */
   contextCacheEnabled: Accessor<boolean>;
+  /** Badge label shown when a prompt is served from the local turn cache. */
   cacheHitNotice: Accessor<string>;
+  /** `true` while waiting for a Codex turn to complete. */
   streaming: Accessor<boolean>;
+  /** Streamed reasoning summary text for the current/latest turn. */
   thoughtText: Accessor<string>;
+  /** Streamed agent prose and code Markdown for the current/latest turn. */
   agentText: Accessor<string>;
+  /** Most recently submitted user prompt (enables "Reuse Last Prompt"). */
   lastPrompt: Accessor<string>;
+  /** FIFO queue of pending server-initiated approval requests. */
   approvalQueue: Accessor<PendingApproval[]>;
+  /** Connects to Codex, queries `model/list`, and reconciles saved preferences. */
   connect: (locationProtocol: string, locationHost: string) => Promise<void>;
+  /** Disconnects from Codex and clears in-flight streaming/approval state. */
   disconnect: () => void;
+  /** Selects a model and reconciles a supported reasoning effort level. */
   selectModel: (nextModel: string) => void;
+  /** Updates and persists the selected reasoning effort level. */
   selectEffort: (nextEffort: string) => void;
+  /** Enables or disables Context & Cache and persists the setting. */
   toggleContextCache: (enabled: boolean) => void;
+  /** Submits a prompt (serving from local cache when eligible) and streams responses. */
   submitPrompt: (prompt: string, forceIncludeCode?: boolean) => Promise<void>;
+  /** Sends a targeted repair prompt using the current sandbox/render error. */
   askFixError: () => void;
+  /** Interrupts the active Codex turn. */
   interrupt: () => Promise<void>;
+  /** Resolves the front approval request in `approvalQueue` and pops it. */
   decideApproval: (decision: ApprovalDecision) => void;
+  /** Cleans up the session on unmount. */
   dispose: () => void;
 }
 
+/**
+ * Creates a headless Codex App-Server session controller managing connection state,
+ * dynamic models, local prompt caching, multi-item `final_answer` selection, and approvals.
+ *
+ * @param deps - Injectable client factory, state readers, and code-ready callback.
+ * @returns Reactive {@link CodexSession} handle.
+ */
 export function createCodexSession(deps: CodexSessionDeps): CodexSession {
   const storage = deps.storage;
   const initialPrefs = loadCodexPrefs(storage);

@@ -1,3 +1,13 @@
+/**
+ * Dedicated ES-module Web Worker hosting the QuickJS WebAssembly runtime.
+ *
+ * @remarks
+ * Loads `@jitl/quickjs-wasmfile-release-sync` via Vite's `?url` asset import so the
+ * `.wasm` binary bundles cleanly in both `vite dev` and `vite build` without main-thread
+ * blocking or CSP violations.
+ *
+ * @module
+ */
 import RELEASE_SYNC from '@jitl/quickjs-wasmfile-release-sync';
 import wasmUrl from '@jitl/quickjs-wasmfile-release-sync/wasm?url';
 import { newQuickJSWASMModuleFromVariant, newVariant } from 'quickjs-emscripten';

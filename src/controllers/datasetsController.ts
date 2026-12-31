@@ -1,3 +1,9 @@
+/**
+ * Headless controller managing `data/` discovery, startup auto-load, dismissal persistence,
+ * browser CSV/TSV/JSON uploads, and static-host detection (ADRs 0004 & 0005).
+ *
+ * @module
+ */
 import { createSignal, type Accessor } from 'solid-js';
 import { DATA_FILE_PATH, DATA_LIST_PATH } from '../lib/codexProxy';
 import {
@@ -12,28 +18,51 @@ import {
 import type { StorageLike } from '../lib/historyStore';
 import type { DataFileEntry, LoadedDataset } from '../types/dataset';
 
+/** Injectable dependencies for {@link createDatasetsController}. */
 export interface DatasetsControllerDeps {
+  /** Optional `fetch` implementation override for unit tests. */
   fetchFn?: (url: string) => Promise<Response>;
+  /** Optional storage override for persisted dismissed `data/` filenames. */
   storage?: StorageLike | null;
+  /** Callback invoked after a dataset is explicitly loaded, uploaded, or removed. */
   onDatasetsChanged?: () => void;
 }
 
+/** Reactive state and actions exposed by {@link createDatasetsController}. */
 export interface DatasetsController {
+  /** Parsed datasets currently injected into QuickJS and Codex prompt schemas. */
   loadedDatasets: Accessor<LoadedDataset[]>;
+  /** Dataset files discovered in the local `data/` folder via `GET /__data/list`. */
   availableDataFiles: Accessor<DataFileEntry[]>;
+  /** `true` while fetching or parsing dataset files. */
   loading: Accessor<boolean>;
+  /** Short status notice displayed inside `DatasetsPanel`. */
   notice: Accessor<string>;
+  /** `true` when `/__data/list` is unavailable (e.g. static GitHub Pages deployment). */
   staticHostMode: Accessor<boolean>;
+  /** Re-scans `/__data/list` and updates `availableDataFiles`. */
   refreshAvailable: () => Promise<DataFileEntry[]>;
+  /** Discovers `data/` files and automatically loads eligible non-dismissed files on startup. */
   initAutoLoad: () => Promise<void>;
+  /** Ensures referenced non-dismissed `data/` files (within size cap) are loaded for `source`. */
   ensureDatasetsForCode: (
     source: string,
   ) => Promise<{ datasets: LoadedDataset[]; missingKeys: string[] }>;
+  /** Explicitly loads a file from `data/`, clearing any prior dismissal record. */
   loadFromDataDir: (filename: string) => Promise<void>;
+  /** Parses and loads a browser-uploaded CSV, TSV, or JSON `File`. */
   uploadFile: (file: File) => Promise<void>;
+  /** Removes a loaded dataset by key and records its filename as dismissed in storage. */
   removeDataset: (key: string) => void;
 }
 
+/**
+ * Creates a headless local-datasets controller supporting automatic `data/` startup
+ * loading, persistent removal dismissals, and static-host fallback detection.
+ *
+ * @param deps - Optional `fetch`, `storage`, and change callback overrides.
+ * @returns Reactive {@link DatasetsController} handle.
+ */
 export function createDatasetsController(
   deps: DatasetsControllerDeps = {},
 ): DatasetsController {

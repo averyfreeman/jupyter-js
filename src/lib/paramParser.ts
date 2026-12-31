@@ -1,8 +1,20 @@
+/**
+ * Parser for `// @param` reactive UI metadata comments and fenced Markdown code blocks
+ * emitted by Codex App-Server responses.
+ *
+ * @module
+ */
 import type { ParamSpec, ParamValues } from '../types/params';
 
 const PARAM_LINE_RE =
   /^\s*\/\/\s*@param\s+([a-zA-Z_$][\w$]*)\s*:\s*(number|boolean|select)\s*=\s*([^\[\r\n"]+|"[^"]*"|'[^']*')(?:\s*\[([^\]]+)\])?(?:\s+"([^"]+)")?\s*$/;
 
+/**
+ * Converts a camelCase or snake_case parameter identifier into a Title Case control label.
+ *
+ * @param name - Raw parameter identifier (e.g. `'growthRate'`).
+ * @returns Formatted human-readable label (e.g. `'Growth Rate'`).
+ */
 export function formatParamLabel(name: string): string {
   return name
     .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
@@ -30,6 +42,19 @@ function unquote(raw: string): string {
   return trimmed;
 }
 
+/**
+ * Parses `// @param` metadata comments from a Notebook Cell into typed {@link ParamSpec} definitions.
+ *
+ * @remarks
+ * Duplicate parameter names are deduplicated keeping the last declaration in source order.
+ * Supported forms:
+ * - `// @param freq: number = 2 [0.5..10, step=0.1] "Frequency (Hz)"`
+ * - `// @param enabled: boolean = true "Show Envelope"`
+ * - `// @param mode: select = "a" ["a", "b"] "Mode"`
+ *
+ * @param code - Notebook Cell TypeScript/JavaScript source.
+ * @returns Ordered list of parsed parameter specifications.
+ */
 export function parseParamSpecs(code: string): ParamSpec[] {
   const byName = new Map<string, ParamSpec>();
 
@@ -121,6 +146,14 @@ export function parseParamSpecs(code: string): ParamSpec[] {
   return Array.from(byName.values());
 }
 
+/**
+ * Reconciles prior parameter values against updated {@link ParamSpec} declarations,
+ * clamping numbers to `[min, max]`, preserving matching booleans/options, and dropping stale keys.
+ *
+ * @param specs - Newly parsed parameter specifications.
+ * @param previous - Previously active parameter values.
+ * @returns Normalized {@link ParamValues} matching `specs`.
+ */
 export function mergeParamValues(
   specs: ParamSpec[],
   previous: ParamValues,
@@ -152,6 +185,16 @@ const FENCE_RE = /(`{3,})([a-zA-Z0-9_-]*)[^\r\n]*\r?\n([\s\S]*?)\1/g;
 const UNCLOSED_FENCE_RE = /(`{3,})([a-zA-Z0-9_-]*)[^\r\n]*\r?\n([\s\S]+)$/;
 const CODE_LANGS = new Set(['ts', 'typescript', 'tsx', 'js', 'javascript', 'jsx', '']);
 
+/**
+ * Extracts the primary TypeScript/JavaScript code block from a Markdown agent reply.
+ *
+ * @remarks
+ * Handles 3+ backtick fences, trailing spaces, optional fence info strings, and truncated
+ * unclosed trailing fences. Prefers the longest block declaring `render`, then TypeScript blocks.
+ *
+ * @param markdown - Raw Markdown response text from Codex.
+ * @returns Extracted source code string, or `null` if no supported code block is present.
+ */
 export function extractCodeBlock(markdown: string): string | null {
   const candidates: Array<{ lang: string; code: string }> = [];
   let lastMatchedEnd = 0;
@@ -193,6 +236,13 @@ export function extractCodeBlock(markdown: string): string | null {
   return candidates[0]?.code ?? null;
 }
 
+/**
+ * Splits a Codex Markdown response into plain conversational prose (`message`) and the
+ * extracted executable cell code (`code`).
+ *
+ * @param markdown - Raw Markdown response text from Codex.
+ * @returns Separated `{ message, code }` pair for UI rendering in `AgentPromptBar`.
+ */
 export function splitAgentResponse(markdown: string): {
   message: string;
   code: string | null;

@@ -1,3 +1,8 @@
+/**
+ * Main-thread Web Worker supervisor and watchdog client for the QuickJS WASM sandbox (ADR 0001).
+ *
+ * @module
+ */
 import type {
   ExecutionResult,
   SandboxRunRequest,
@@ -5,15 +10,23 @@ import type {
   WorkerResponseEnvelope,
 } from '../types/sandbox';
 
+/** Minimal Web Worker interface enabling deterministic unit tests without a browser DOM. */
 export interface WorkerLike {
+  /** Message handler invoked when the worker posts a {@link WorkerResponseEnvelope}. */
   onmessage: ((event: { data: unknown }) => void) | null;
+  /** Error handler invoked when the worker crashes or fails to load. */
   onerror: ((event: { message?: string }) => void) | null;
+  /** Posts a structured-cloneable payload to the worker. */
   postMessage(message: unknown): void;
+  /** Immediately terminates the underlying worker thread. */
   terminate(): void;
 }
 
+/** Configuration options for {@link SandboxClient}. */
 export interface SandboxClientOptions {
+  /** Hard main-thread watchdog timeout in milliseconds before terminating and respawning (default: 2500 ms). */
   watchdogMs?: number;
+  /** Optional worker factory override for tests. */
   createWorker?: () => WorkerLike;
 }
 
@@ -31,6 +44,10 @@ function defaultCreateWorker(): WorkerLike {
   }) as unknown as WorkerLike;
 }
 
+/**
+ * Supervises a dedicated QuickJS sandbox Web Worker with latest-wins request superseding,
+ * synchronous `postMessage` error recovery, and a hard watchdog timer (2500 ms default).
+ */
 export class SandboxClient {
   private readonly watchdogMs: number;
   private readonly createWorker: () => WorkerLike;
@@ -39,6 +56,11 @@ export class SandboxClient {
   private pending: PendingExecution | null = null;
   private disposed = false;
 
+  /**
+   * Creates a new client and spawns its initial sandbox Web Worker.
+   *
+   * @param options - Optional watchdog timeout and worker factory overrides.
+   */
   constructor(options: SandboxClientOptions = {}) {
     this.watchdogMs = options.watchdogMs ?? DEFAULT_WATCHDOG_MS;
     this.createWorker = options.createWorker ?? defaultCreateWorker;
@@ -91,6 +113,14 @@ export class SandboxClient {
     this.spawnWorker();
   }
 
+  /**
+   * Evaluates a Notebook Cell in the background Web Worker, superseding any earlier
+   * in-flight request (latest-wins semantics for 60fps slider drags).
+   *
+   * @param request - Cell source, reactive `params`, and frozen `datasets`.
+   * @returns Resolves with an {@link ExecutionResult}; never rejects on worker crashes,
+   *   `postMessage` clone errors, or watchdog timeouts.
+   */
   run(request: SandboxRunRequest): Promise<ExecutionResult> {
     if (this.disposed) {
       return Promise.resolve({
@@ -154,6 +184,7 @@ export class SandboxClient {
     });
   }
 
+  /** Permanently disposes the client, clearing active timers and terminating the worker. */
   dispose(): void {
     this.disposed = true;
     if (this.pending) {

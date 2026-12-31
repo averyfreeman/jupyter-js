@@ -1,3 +1,9 @@
+/**
+ * QuickJS WebAssembly sandbox core that transpiles TypeScript with Sucrase and evaluates
+ * Notebook Cells inside a zero-DOM, memory- and CPU-bounded VM (ADR 0001).
+ *
+ * @module
+ */
 import { transform } from 'sucrase';
 import { getQuickJS, type QuickJSWASMModule } from 'quickjs-emscripten';
 import type {
@@ -7,10 +13,15 @@ import type {
   SandboxRunRequest,
 } from '../types/sandbox';
 
+/** Configuration overrides for {@link QuickJSSandboxCore.create}. */
 export interface SandboxCoreOptions {
+  /** Preloaded QuickJS WASM module (supplied by `sandbox.worker.ts` using Vite `?url`). */
   wasmModule?: QuickJSWASMModule;
+  /** Maximum heap memory allowed per evaluation in bytes (default: 64 MB). */
   memoryLimitBytes?: number;
+  /** Maximum VM call stack size in bytes (default: 512 KB). */
   maxStackSizeBytes?: number;
+  /** CPU wall-clock interrupt budget per evaluation in milliseconds (default: 1500 ms). */
   interruptTimeoutMs?: number;
 }
 
@@ -95,6 +106,16 @@ function normalizeChartPayload(raw: unknown): ChartPayload {
   };
 }
 
+/**
+ * Isolated QuickJS WASM evaluator with single-entry Sucrase transpile caching.
+ *
+ * @remarks
+ * Every call to {@link execute} spins up a fresh `QuickJSRuntime` and `QuickJSContext`
+ * with frozen `params` and `datasets`, pure math helpers (`linspace`, `clamp`, `lerp`,
+ * `seededRandom`), and captured `console.log`/`warn`/`info` (up to 100 entries).
+ * Handles and runtimes are always disposed in a `finally` block so 60fps parameter
+ * updates do not leak WASM memory.
+ */
 export class QuickJSSandboxCore {
   private readonly wasm: QuickJSWASMModule;
   private readonly memoryLimitBytes: number;
@@ -110,11 +131,26 @@ export class QuickJSSandboxCore {
     this.interruptTimeoutMs = options.interruptTimeoutMs ?? DEFAULT_INTERRUPT_MS;
   }
 
+  /**
+   * Instantiates a {@link QuickJSSandboxCore}, loading the default QuickJS WASM module
+   * when `options.wasmModule` is omitted.
+   *
+   * @param options - Optional WASM module and resource-limit overrides.
+   * @returns A ready-to-use sandbox evaluator instance.
+   */
   static async create(options: SandboxCoreOptions = {}): Promise<QuickJSSandboxCore> {
     const wasm = options.wasmModule ?? (await getQuickJS());
     return new QuickJSSandboxCore(wasm, options);
   }
 
+  /**
+   * Transpiles (or reuses cached JS for) `request.code` and evaluates it synchronously
+   * inside a fresh QuickJS context.
+   *
+   * @param request - Cell source code, reactive `params`, and optional `datasets` map.
+   * @returns A structured {@link ExecutionResult} containing either a normalized
+   *   {@link ChartPayload} or a categorized error diagnostic.
+   */
   execute(request: SandboxRunRequest): ExecutionResult {
     const logs: string[] = [];
     let transpileMs = 0;

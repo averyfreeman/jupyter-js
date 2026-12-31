@@ -1,3 +1,9 @@
+/**
+ * BEA/BLS-aware CSV, TSV, and JSON dataset parser, QuickJS payload adapter,
+ * compact Codex schema formatter, and startup auto-load helpers (ADR 0004).
+ *
+ * @module
+ */
 import type {
   DataFileEntry,
   DatasetCellValue,
@@ -6,7 +12,9 @@ import type {
 } from '../types/dataset';
 import type { StorageLike } from './historyStore';
 
+/** Maximum file size in bytes eligible for automatic `data/` startup loading (5 MB). */
 export const AUTO_LOAD_MAX_BYTES = 5 * 1024 * 1024;
+/** Maximum number of `data/` files auto-loaded on startup. */
 export const AUTO_LOAD_MAX_FILES = 10;
 
 const DISMISSED_DATASETS_KEY = 'jupyter-js-dismissed-datasets-v1';
@@ -29,6 +37,13 @@ function defaultStorage(): StorageLike | null {
   }
 }
 
+/**
+ * Loads the set of `data/` filenames explicitly removed by the user so startup auto-load
+ * respects prior removals (`jupyter-js-dismissed-datasets-v1`).
+ *
+ * @param storage - Optional storage implementation override for tests.
+ * @returns Set of dismissed dataset filenames.
+ */
 export function loadDismissedDataFiles(
   storage: StorageLike | null = defaultStorage(),
 ): Set<string> {
@@ -44,6 +59,12 @@ export function loadDismissedDataFiles(
   }
 }
 
+/**
+ * Persists the set of user-dismissed `data/` filenames to storage.
+ *
+ * @param names - Dismissed dataset filenames.
+ * @param storage - Optional storage implementation override for tests.
+ */
 export function saveDismissedDataFiles(
   names: Set<string>,
   storage: StorageLike | null = defaultStorage(),
@@ -56,6 +77,15 @@ export function saveDismissedDataFiles(
   }
 }
 
+/**
+ * Filters discovered `data/` entries to those eligible for startup auto-loading,
+ * excluding dismissed filenames and files exceeding {@link AUTO_LOAD_MAX_BYTES},
+ * capped at {@link AUTO_LOAD_MAX_FILES}.
+ *
+ * @param available - Directory entries returned by `GET /__data/list`.
+ * @param dismissed - Filenames explicitly removed by the user.
+ * @returns Filtered list of entries to fetch and parse automatically.
+ */
 export function selectAutoLoadDataFiles(
   available: DataFileEntry[],
   dismissed: Set<string>,
@@ -70,6 +100,14 @@ export function selectAutoLoadDataFiles(
   return selected;
 }
 
+/**
+ * Scans Notebook Cell source code for `datasets.<key>` and `datasets['<key>']` references
+ * and returns keys that are not currently present in `loadedKeys`.
+ *
+ * @param code - Notebook Cell source code.
+ * @param loadedKeys - Set of currently loaded dataset keys.
+ * @returns Unloaded dataset keys referenced by `code`.
+ */
 export function findMissingDatasetKeys(
   code: string,
   loadedKeys: Set<string>,
@@ -92,6 +130,15 @@ export function findMissingDatasetKeys(
   return Array.from(referenced).filter((key) => !loadedKeys.has(key));
 }
 
+/**
+ * Converts a dataset filename into a valid JavaScript property identifier (`datasets.<key>`).
+ *
+ * @remarks
+ * Prefixes numeric-leading stems with `ds_` (e.g. `'1988-2003_BEA.csv'` -> `'ds_1988_2003_bea'`).
+ *
+ * @param filename - Dataset file basename.
+ * @returns Normalized JS-safe identifier.
+ */
 export function toDatasetKey(filename: string): string {
   const stem = filename.replace(/\.[^.]+$/, '');
   const normalized = stem
@@ -164,6 +211,17 @@ function isFooterLine(line: string): boolean {
   );
 }
 
+/**
+ * Parses a CSV or TSV string into a {@link LoadedDataset}, automatically skipping leading
+ * title preambles (e.g. BEA/BLS headers), stripping trailing footnote asterisks and footers,
+ * and coercing numeric cells (including comma-formatted integers).
+ *
+ * @param text - Raw UTF-8 delimited text content.
+ * @param filename - Source filename used for dataset key derivation and error messages.
+ * @param delimiter - Column delimiter (`','` or `'\t'`).
+ * @returns Parsed {@link LoadedDataset}.
+ * @throws Error if no valid multi-column header row can be located.
+ */
 export function parseDelimitedDataset(
   text: string,
   filename: string,
@@ -235,6 +293,13 @@ export function parseDelimitedDataset(
   };
 }
 
+/**
+ * Parses a `.csv`, `.tsv`, `.json`, or `.geojson` text payload into a {@link LoadedDataset}.
+ *
+ * @param text - Raw UTF-8 file text.
+ * @param filename - File basename whose extension selects the parser.
+ * @returns Parsed {@link LoadedDataset}.
+ */
 export function parseDatasetFile(text: string, filename: string): LoadedDataset {
   const lower = filename.toLowerCase();
   if (lower.endsWith('.tsv')) {
@@ -279,6 +344,13 @@ export function parseDatasetFile(text: string, filename: string): LoadedDataset 
   return parseDelimitedDataset(text, filename, ',');
 }
 
+/**
+ * Converts loaded datasets into the plain JSON-serializable object injected into QuickJS
+ * as the frozen `datasets` global / second argument of `render(params, datasets)`.
+ *
+ * @param datasets - Active loaded datasets.
+ * @returns Record keyed by `dataset.key`.
+ */
 export function toSandboxDatasetsMap(
   datasets: LoadedDataset[],
 ): Record<string, unknown> {
@@ -297,6 +369,13 @@ export function toSandboxDatasetsMap(
   return map;
 }
 
+/**
+ * Formats a compact schema summary (dataset keys, row counts, columns, preamble notes,
+ * and up to 3 sample rows) to include in Codex prompts without sending full tables.
+ *
+ * @param datasets - Active loaded datasets.
+ * @returns Markdown context snippet, or `''` when no datasets are loaded.
+ */
 export function formatDatasetsForPrompt(datasets: LoadedDataset[]): string {
   if (datasets.length === 0) return '';
   const blocks = datasets.map((ds) => {

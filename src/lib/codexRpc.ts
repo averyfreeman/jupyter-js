@@ -1,3 +1,9 @@
+/**
+ * Codex App-Server v2 bidirectional JSON-RPC 2.0 WebSocket client, developer prompt
+ * contract, and protocol-specific approval response adapter (ADR 0002 & ADR 0005).
+ *
+ * @module
+ */
 import type {
   ApprovalDecision,
   ApprovalMethod,
@@ -9,24 +15,41 @@ import type {
   SendPromptOptions,
 } from '../types/codex';
 
+/** Minimal WebSocket interface enabling deterministic mock transports in unit tests. */
 export interface WebSocketLike {
+  /** WebSocket ready state (`1 === OPEN`). */
   readyState: number;
+  /** Invoked when the WebSocket handshake completes. */
   onopen: (() => void) | null;
+  /** Invoked when a text JSON-RPC frame arrives. */
   onmessage: ((ev: { data: string }) => void) | null;
+  /** Invoked on transport errors. */
   onerror: ((ev: unknown) => void) | null;
+  /** Invoked when the WebSocket closes. */
   onclose: ((ev: { code?: number; reason?: string }) => void) | null;
+  /** Transmits a serialized JSON-RPC string frame. */
   send(data: string): void;
+  /** Closes the WebSocket connection. */
   close(): void;
 }
 
+/** Lifecycle and streaming callbacks accepted by {@link CodexRpcClient}. */
 export interface CodexRpcCallbacks {
+  /** Optional WebSocket factory override for tests. */
   createWebSocket?: (url: string) => WebSocketLike;
+  /** Fires whenever connection/handshake state changes. */
   onStateChange?: (state: ConnectionState, message?: string) => void;
+  /** Streams incremental `item/agentMessage/delta` text (with `\n\n` separating distinct items). */
   onAgentDelta?: (delta: string) => void;
+  /** Fires when an `agentMessage` item completes with its final reconciled text and optional phase. */
   onAgentMessageCompleted?: (item: { text: string; phase?: string }) => void;
+  /** Streams incremental reasoning summary deltas. */
   onReasoningDelta?: (delta: string) => void;
+  /** Fires on `turn/completed` with the server turn status (`'completed'`, `'interrupted'`, `'failed'`). */
   onTurnCompleted?: (status: string) => void;
+  /** Fires when the server sends a v2 or legacy approval request. */
   onApprovalRequest?: (approval: PendingApproval) => void;
+  /** Fires when the server sends a JSON-RPC `error` notification. */
   onServerError?: (message: string) => void;
 }
 
@@ -44,6 +67,11 @@ const APPROVAL_METHODS = new Set<ApprovalMethod>([
   'applyPatchApproval',
 ]);
 
+/**
+ * System-level developer instructions injected during `thread/start`, defining the
+ * synchronous `render(params, datasets)` QuickJS contract, `@param` syntax, offline GeoJSON
+ * map capabilities, and Ocean Sunset palette guidance.
+ */
 export const NOTEBOOK_DEVELOPER_INSTRUCTIONS = `You are an interactive data visualization engineer inside jupyter-js, a browser-native computational notebook.
 When asked to create or modify a visualization:
 1. First write a brief 1–3 sentence plain-language summary explaining what you built or changed (including any data source or methodology notes).
@@ -61,6 +89,14 @@ When asked to create or modify a visualization:
    - Uses ONLY pure ES2022 math/data transforms compatible with a QuickJS WASM sandbox (no DOM, no fetch, no imports, no setTimeout). Available global helpers: \`linspace(start, end, count)\`, \`clamp(v, min, max)\`, \`lerp(a, b, t)\`, \`seededRandom(seed)\`.
    - Never returns functions inside the ECharts option (use string formatters like '{b}: {c}') so the option serializes cleanly via JSON.stringify. Prefer the Ocean Sunset palette: #004777, #a30000, #ff7700, #efd28d, #00afb5.`;
 
+/**
+ * Translates a UI {@link ApprovalDecision} into the exact JSON-RPC result payload required
+ * by the originating Codex approval method (`codex-cli 0.180.0` v2 and legacy bindings).
+ *
+ * @param approval - Server-initiated approval request metadata.
+ * @param decision - User decision chosen in `ApprovalModal`.
+ * @returns Protocol-compliant JSON-RPC `result` object.
+ */
 export function buildApprovalResponse(
   approval: PendingApproval,
   decision: ApprovalDecision,
@@ -156,6 +192,15 @@ function formatApproval(
   };
 }
 
+/**
+ * Stateful JSON-RPC 2.0 WebSocket client for `codex app-server`.
+ *
+ * @remarks
+ * Performs the required `initialize` -> `initialized` -> `thread/start` handshake,
+ * correlates requests with a 30-second timeout, reconciles multi-item `commentary` +
+ * `final_answer` agent messages, and preserves handshake errors if `onclose` fires
+ * immediately after `onerror`.
+ */
 export class CodexRpcClient {
   private readonly callbacks: CodexRpcCallbacks;
   private ws: WebSocketLike | null = null;
@@ -167,18 +212,31 @@ export class CodexRpcClient {
   private hadAgentOutputInTurn = false;
   private streamedByItem = new Map<string, string>();
 
+  /**
+   * Creates a new disconnected client bound to the given event callbacks.
+   *
+   * @param callbacks - Event listeners and optional WebSocket factory.
+   */
   constructor(callbacks: CodexRpcCallbacks = {}) {
     this.callbacks = callbacks;
   }
 
+  /** Active Codex thread identifier returned by `thread/start`, or `null` when disconnected. */
   get threadId(): string | null {
     return this._threadId;
   }
 
+  /** Active in-flight turn identifier returned by `turn/start`, or `null` when idle. */
   get activeTurnId(): string | null {
     return this._activeTurnId;
   }
 
+  /**
+   * Opens the WebSocket connection and completes `initialize`, `initialized`, and `thread/start`.
+   *
+   * @param url - WebSocket URL (direct or `/__codex_proxy` / `/__codex_bridge`).
+   * @throws Error if the WebSocket fails to open or the handshake RPC rejects.
+   */
   async connect(url: string): Promise<void> {
     this.disconnect();
     this.callbacks.onStateChange?.('connecting', `Connecting to ${url}...`);
@@ -262,6 +320,12 @@ export class CodexRpcClient {
     }
   }
 
+  /**
+   * Queries `model/list` (`includeHidden: false`) and normalizes visible Codex models
+   * and their per-model reasoning effort catalogs.
+   *
+   * @returns Normalized list of available {@link CodexModelInfo} entries.
+   */
   async listModels(): Promise<CodexModelInfo[]> {
     const res = (await this.request('model/list', {
       includeHidden: false,
@@ -294,6 +358,13 @@ export class CodexRpcClient {
       });
   }
 
+  /**
+   * Submits a natural-language prompt as a new `turn/start` on the active Codex thread.
+   *
+   * @param prompt - User instruction describing the chart to create or modify.
+   * @param codeOrOptions - Either raw current cell code or structured {@link SendPromptOptions}.
+   * @throws Error if the client is not connected to an active thread.
+   */
   async sendPrompt(
     prompt: string,
     codeOrOptions?: string | SendPromptOptions,
@@ -335,6 +406,7 @@ export class CodexRpcClient {
     this._activeTurnId = res?.turn?.id ?? null;
   }
 
+  /** Requests graceful cancellation of the currently streaming turn via `turn/interrupt`. */
   async interruptTurn(): Promise<void> {
     if (!this._threadId || !this._activeTurnId) return;
     await this.request('turn/interrupt', {
@@ -343,6 +415,12 @@ export class CodexRpcClient {
     });
   }
 
+  /**
+   * Sends a JSON-RPC 2.0 approval response for a server-initiated approval request.
+   *
+   * @param approvalOrId - Full {@link PendingApproval} (preferred for protocol adaptation) or raw request ID.
+   * @param decision - User's chosen approval decision.
+   */
   respondApproval(
     approvalOrId: PendingApproval | JsonRpcId,
     decision: ApprovalDecision,
@@ -363,6 +441,7 @@ export class CodexRpcClient {
     });
   }
 
+  /** Closes the WebSocket, rejects pending RPC requests, and resets thread/turn buffers. */
   disconnect(): void {
     this.rejectAllPending(new Error('Disconnected'));
     if (this.ws) {

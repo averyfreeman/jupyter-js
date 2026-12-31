@@ -1,3 +1,9 @@
+/**
+ * Headless controller managing active Notebook Cell source code, `@param` reactive specs/values,
+ * starter presets, Work History persistence, and `.snapshot.json` imports (ADR 0005).
+ *
+ * @module
+ */
 import { createSignal, type Accessor } from 'solid-js';
 import {
   deleteExperimentFromHistory,
@@ -13,38 +19,68 @@ import { mergeParamValues, parseParamSpecs } from '../lib/paramParser';
 import type { NotebookPreset } from '../presets';
 import type { ParamSpec, ParamValue, ParamValues } from '../types/params';
 
+/** Injectable dependencies for {@link createHistoryController}. */
 export interface HistoryControllerDeps {
+  /** Starter notebook presets offered in the navbar Presets dropdown. */
   presets: NotebookPreset[];
+  /** Optional `localStorage` override for deterministic unit tests. */
   storage?: StorageLike | null;
+  /** Fired when a preset, history item, import, reset, or agent cell should execute immediately. */
   onSelectionApplied?: (
     code: string,
     params: ParamValues,
     options: { blank?: boolean },
   ) => void;
+  /** Fired when a user adjusts an individual parameter control (throttled via rAF in `App`). */
   onParamsEdited?: (code: string, params: ParamValues) => void;
 }
 
+/** Reactive state and actions exposed by {@link createHistoryController}. */
 export interface HistoryController {
+  /** Saved Work History entries ordered newest-first. */
   history: Accessor<SavedExperiment[]>;
+  /** Currently selected preset ID, or `''` when editing a history/custom cell. */
   activePresetId: Accessor<string>;
+  /** Currently selected history entry ID, or `''` when viewing a preset/unsaved cell. */
   activeHistoryId: Accessor<string>;
+  /** Transient status toast shown in the top navbar. */
   notice: Accessor<string>;
+  /** Active Notebook Cell TypeScript source code. */
   code: Accessor<string>;
+  /** Parsed `// @param` metadata definitions for `code()`. */
   paramSpecs: Accessor<ParamSpec[]>;
+  /** Active reactive parameter values matching `paramSpecs()`. */
   paramValues: Accessor<ParamValues>;
+  /** Displays a temporary 3-second notice in the navbar. */
   flashNotice: (msg: string) => void;
+  /** Updates cell source, re-parses `@param` specs, and persists the active draft. */
   handleCodeChange: (nextCode: string) => void;
+  /** Updates one parameter value, persists the active draft, and notifies `onParamsEdited`. */
   handleParamChange: (name: string, value: ParamValue) => void;
+  /** Resets all parameter values to their `@param` defaults and re-runs the cell. */
   handleResetParams: () => void;
+  /** Loads a built-in {@link NotebookPreset} and persists it as the active draft. */
   selectPreset: (preset: NotebookPreset) => void;
+  /** Restores a saved history item by ID. */
   selectHistoryItem: (id: string) => void;
+  /** Bookmarks the active cell into browser Work History. */
   saveCurrent: (lastPrompt?: string) => void;
+  /** Deletes the currently selected history entry from storage. */
   deleteActive: () => void;
+  /** Imports a `.snapshot.json` or `.timeseries.json` file into Work History and activates it. */
   importJsonText: (rawJson: string, filename?: string) => void;
+  /** Auto-saves Codex-generated code into Work History and triggers execution. */
   applyAgentCode: (extractedCode: string, promptLabel: string) => void;
+  /** Clears any pending transient notice timers on component unmount. */
   dispose: () => void;
 }
 
+/**
+ * Creates a headless history and parameter controller restored from the active browser draft.
+ *
+ * @param deps - Presets, storage override, and execution callbacks.
+ * @returns Reactive {@link HistoryController} handle.
+ */
 export function createHistoryController(
   deps: HistoryControllerDeps,
 ): HistoryController {
