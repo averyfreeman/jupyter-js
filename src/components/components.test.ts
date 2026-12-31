@@ -132,26 +132,26 @@ describe('Notebook UI components', () => {
     expect(mapSeriesKey).toContain('us-states');
   });
 
-  it('uses notMerge=true on code revision, topology, or theme changes and false only on same-code param ticks', () => {
+  it('uses notMerge=true on renderKey, topology, or theme changes and false only on same-code param ticks', () => {
     expect(
       shouldUseNotMerge({
         topologyChanged: false,
         themeChanged: false,
-        codeRevisionChanged: true,
+        renderKeyChanged: true,
       }),
     ).toBe(true);
     expect(
       shouldUseNotMerge({
         topologyChanged: false,
         themeChanged: false,
-        codeRevisionChanged: false,
+        renderKeyChanged: false,
       }),
     ).toBe(false);
     expect(
       shouldUseNotMerge({
         topologyChanged: true,
         themeChanged: false,
-        codeRevisionChanged: false,
+        renderKeyChanged: false,
       }),
     ).toBe(true);
   });

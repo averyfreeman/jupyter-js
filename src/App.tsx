@@ -15,6 +15,7 @@ import {
   DATA_LIST_PATH,
 } from './lib/codexProxy';
 import {
+  AUTO_LOAD_MAX_BYTES,
   findMissingDatasetKeys,
   formatDatasetsForPrompt,
   loadDismissedDataFiles,
@@ -22,8 +23,8 @@ import {
   saveDismissedDataFiles,
   selectAutoLoadDataFiles,
   toDatasetKey,
-  toSandboxDatasetsMap,
 } from './lib/datasetParser';
+import { createExecutionController } from './controllers/executionController';
 import {
   buildPromptCacheKey,
   loadCodexPrefs,
@@ -60,7 +61,6 @@ import type {
 } from './types/codex';
 import type { DataFileEntry, LoadedDataset } from './types/dataset';
 import type { ParamSpec, ParamValue, ParamValues } from './types/params';
-import type { ChartPayload, SandboxErrorKind, SandboxStats } from './types/sandbox';
 
 export const App: Component = () => {
   const initialPreset = NOTEBOOK_PRESETS[0]!;
@@ -95,14 +95,6 @@ export const App: Component = () => {
   const [code, setCode] = createSignal<string>(initialCode);
   const [paramSpecs, setParamSpecs] = createSignal<ParamSpec[]>(initialSpecs);
   const [paramValues, setParamValues] = createSignal<ParamValues>(initialParams);
-  const [payload, setPayload] = createSignal<ChartPayload | null>(null);
-  const [codeRevision, setCodeRevision] = createSignal(0);
-  const [running, setRunning] = createSignal(false);
-  const [stats, setStats] = createSignal<SandboxStats | null>(null);
-  const [logs, setLogs] = createSignal<string[]>([]);
-  const [error, setError] = createSignal<{ kind: SandboxErrorKind; message: string } | null>(
-    null,
-  );
   const [timelineStatus, setTimelineStatus] = createSignal<TimelineStatus>({
     hasTimeline: false,
     playing: false,
@@ -116,7 +108,6 @@ export const App: Component = () => {
   const [availableDataFiles, setAvailableDataFiles] = createSignal<DataFileEntry[]>([]);
   const [datasetsLoading, setDatasetsLoading] = createSignal(false);
   const [datasetsNotice, setDatasetsNotice] = createSignal('');
-  const [missingDatasetKeys, setMissingDatasetKeys] = createSignal<string[]>([]);
 
   // Codex app-server state
   const initialPrefs = loadCodexPrefs();
@@ -147,6 +138,61 @@ export const App: Component = () => {
   let pendingCacheKey: string | null = null;
   let finalAnswerText: string | null = null;
   const promptResponseCache = new Map<string, { thought: string; agent: string }>();
+
+  const execution = createExecutionController({
+    ensureDatasetsForCode: async (source) => {
+      let currentDatasets = loadedDatasets();
+      let missing = findMissingDatasetKeys(
+        source,
+        new Set(currentDatasets.map((d) => d.key)),
+      );
+      if (missing.length > 0 && availableDataFiles().length > 0) {
+        const dismissed = loadDismissedDataFiles();
+        const availableByKey = new Map(
+          availableDataFiles().map((entry) => [toDatasetKey(entry.name), entry]),
+        );
+        const toAutoFetch = missing
+          .map((key) => availableByKey.get(key))
+          .filter(
+            (entry): entry is DataFileEntry =>
+              Boolean(entry) &&
+              !dismissed.has(entry!.name) &&
+              entry!.size <= AUTO_LOAD_MAX_BYTES,
+          );
+        if (toAutoFetch.length > 0) {
+          const fetched = await fetchAndParseDataFiles(toAutoFetch);
+          if (fetched.length > 0) {
+            setLoadedDatasets((prev) => {
+              const byKey = new Map(prev.map((d) => [d.key, d]));
+              for (const ds of fetched) byKey.set(ds.key, ds);
+              return Array.from(byKey.values());
+            });
+            currentDatasets = loadedDatasets();
+            setDatasetsNotice(
+              `Auto-loaded ${fetched.map((d) => `datasets.${d.key}`).join(', ')}`,
+            );
+            missing = findMissingDatasetKeys(
+              source,
+              new Set(currentDatasets.map((d) => d.key)),
+            );
+          }
+        }
+      }
+      return { datasets: currentDatasets, missingKeys: missing };
+    },
+    runSandbox: async (req) => {
+      if (!sandbox) {
+        return {
+          ok: false,
+          kind: 'runtime',
+          error: 'Sandbox worker is not initialized.',
+          logs: [],
+          stats: { transpileMs: 0, evalMs: 0, cacheHit: false },
+        };
+      }
+      return sandbox.run(req);
+    },
+  });
 
   function persistCodexPrefs(
     nextModel = selectedModel(),
@@ -207,78 +253,10 @@ export const App: Component = () => {
   async function executeCell(
     source = code(),
     values = paramValues(),
-    bumpRevision = true,
+    forceReset = false,
   ): Promise<void> {
     if (!sandbox) return;
-    if (!source.trim()) {
-      setPayload(null);
-      setError(null);
-      setLogs([]);
-      setStats(null);
-      setMissingDatasetKeys([]);
-      return;
-    }
-
-    let currentDatasets = loadedDatasets();
-    let missing = findMissingDatasetKeys(
-      source,
-      new Set(currentDatasets.map((d) => d.key)),
-    );
-    if (missing.length > 0 && availableDataFiles().length > 0) {
-      const availableByKey = new Map(
-        availableDataFiles().map((entry) => [toDatasetKey(entry.name), entry]),
-      );
-      const toAutoFetch = missing
-        .map((key) => availableByKey.get(key))
-        .filter((entry): entry is DataFileEntry => Boolean(entry));
-      if (toAutoFetch.length > 0) {
-        const fetched = await fetchAndParseDataFiles(toAutoFetch);
-        if (fetched.length > 0) {
-          setLoadedDatasets((prev) => {
-            const byKey = new Map(prev.map((d) => [d.key, d]));
-            for (const ds of fetched) byKey.set(ds.key, ds);
-            return Array.from(byKey.values());
-          });
-          currentDatasets = loadedDatasets();
-          setDatasetsNotice(
-            `Auto-loaded ${fetched.map((d) => `datasets.${d.key}`).join(', ')}`,
-          );
-          missing = findMissingDatasetKeys(
-            source,
-            new Set(currentDatasets.map((d) => d.key)),
-          );
-        }
-      }
-    }
-    setMissingDatasetKeys(missing);
-
-    setRunning(true);
-    try {
-      const result = await sandbox.run({
-        code: source,
-        params: values,
-        datasets: toSandboxDatasetsMap(currentDatasets),
-      });
-      setStats(result.stats);
-      setLogs(result.logs);
-
-      if (result.ok) {
-        setError(null);
-        if (bumpRevision) {
-          setCodeRevision((v) => v + 1);
-        }
-        setPayload(result.payload);
-      } else if (result.error !== 'Superseded by newer execution request.') {
-        setError({ kind: result.kind, message: result.error });
-      }
-    } catch (err) {
-      setError({
-        kind: 'runtime',
-        message: err instanceof Error ? err.message : String(err),
-      });
-    } finally {
-      setRunning(false);
-    }
+    await execution.execute(source, values, { forceReset });
   }
 
   function scheduleParamRun(): void {
@@ -320,16 +298,13 @@ export const App: Component = () => {
     setCode(preset.code);
     setParamSpecs(nextSpecs);
     setParamValues(defaults);
-    setError(null);
-    setLogs([]);
     persistCurrentDraft(`preset:${preset.id}`, preset.code, defaults);
 
     if (preset.blank || !preset.code.trim()) {
-      setPayload(null);
-      setStats(null);
+      execution.clear();
       return;
     }
-    void executeCell(preset.code, defaults);
+    void executeCell(preset.code, defaults, true);
   }
 
   function selectHistoryItem(id: string): void {
@@ -342,10 +317,8 @@ export const App: Component = () => {
     setCode(item.code);
     setParamSpecs(nextSpecs);
     setParamValues(merged);
-    setError(null);
-    setLogs([]);
     persistCurrentDraft(`history:${item.id}`, item.code, merged);
-    void executeCell(item.code, merged);
+    void executeCell(item.code, merged, true);
   }
 
   function handleSaveCurrentToHistory(): void {
@@ -395,10 +368,8 @@ export const App: Component = () => {
       setCode(saved.code);
       setParamSpecs(nextSpecs);
       setParamValues(merged);
-      setError(null);
-      setLogs([]);
       persistCurrentDraft(`history:${saved.id}`, saved.code, merged);
-      void executeCell(saved.code, merged);
+      void executeCell(saved.code, merged, true);
       flashNotice(`Imported "${saved.title}"`);
     } catch (err) {
       flashNotice(err instanceof Error ? err.message : 'Import failed');
@@ -637,7 +608,7 @@ export const App: Component = () => {
   }
 
   function handleAskCodexFix(): void {
-    const err = error();
+    const err = execution.error();
     if (!err) return;
     const fixPrompt = `The previous cell failed with a ${err.kind} error: "${err.message}". Please fix the TypeScript cell so it exports a synchronous \`export function render(params)\` returning a valid JSON-serializable ECharts option while preserving all data.`;
     void handleSubmitPrompt(fixPrompt, true);
@@ -839,32 +810,47 @@ export const App: Component = () => {
             </Show>
           }
         >
-          <Show when={missingDatasetKeys().length > 0}>
-            <div class="alert alert-info rounded-none text-xs py-2 px-3 border-b border-info/30">
-              <span class="badge badge-neutral badge-xs uppercase font-mono">
-                dataset
-              </span>
-              <span class="font-mono">
-                Cell references unloaded dataset{missingDatasetKeys().length === 1 ? '' : 's'}:{' '}
-                {missingDatasetKeys().map((k) => `datasets.${k}`).join(', ')}. Expand{' '}
-                <strong>Local Datasets</strong> below to load or upload the matching CSV/JSON file.
-              </span>
+          <Show when={execution.missingDatasetKeys().length > 0}>
+            <div class="alert alert-info rounded-none text-xs py-2 px-3 border-b border-info/30 flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="badge badge-neutral badge-xs uppercase font-mono">
+                  dataset
+                </span>
+                <span class="font-mono">
+                  Cell references unloaded dataset{execution.missingDatasetKeys().length === 1 ? '' : 's'}:{' '}
+                  {execution.missingDatasetKeys().map((k) => `datasets.${k}`).join(', ')}.
+                </span>
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <For
+                  each={availableDataFiles().filter((entry) =>
+                    execution.missingDatasetKeys().includes(toDatasetKey(entry.name)),
+                  )}
+                >
+                  {(entry) => (
+                    <button
+                      type="button"
+                      class="btn btn-xs btn-secondary"
+                      disabled={datasetsLoading()}
+                      onClick={() => void handleLoadFromDataDir(entry.name)}
+                    >
+                      Load {entry.name}
+                    </button>
+                  )}
+                </For>
+              </div>
             </div>
           </Show>
           <EChartCanvas
-            payload={payload()}
+            payload={execution.payload()}
             themeMode={themeMode()}
-            codeRevision={codeRevision()}
-            error={error()}
+            renderKey={execution.renderKey()}
+            error={execution.error()}
             onCaptureReady={(handle) => {
               captureHandle = handle;
             }}
             onTimelineStatusChange={setTimelineStatus}
-            onRenderError={(msg) => {
-              if (msg) {
-                setError({ kind: 'runtime', message: `ECharts render error: ${msg}` });
-              }
-            }}
+            onRenderError={execution.setRenderError}
           />
           <ParamControls
             specs={paramSpecs()}
@@ -880,7 +866,7 @@ export const App: Component = () => {
           defaultOpen={false}
         >
           <ExportBar
-            payload={payload()}
+            payload={execution.payload()}
             themeMode={themeMode()}
             params={paramValues()}
             code={code()}
@@ -924,7 +910,7 @@ export const App: Component = () => {
           defaultOpen={false}
           headerRight={
             <>
-              <Show when={stats()}>
+              <Show when={execution.stats()}>
                 {(st) => (
                   <span class="badge badge-ghost badge-xs font-mono">
                     {st().cacheHit ? 'cached' : `ts ${st().transpileMs}ms`} · wasm {st().evalMs}ms
@@ -934,10 +920,10 @@ export const App: Component = () => {
               <button
                 type="button"
                 class="btn btn-error btn-xs gap-1"
-                disabled={running()}
-                onClick={() => void executeCell()}
+                disabled={execution.running()}
+                onClick={() => void executeCell(code(), paramValues(), true)}
               >
-                <Show when={running()} fallback={<span>Run</span>}>
+                <Show when={execution.running()} fallback={<span>Run</span>}>
                   <span class="loading loading-spinner loading-xs" />
                   <span>Running</span>
                 </Show>
@@ -952,9 +938,9 @@ export const App: Component = () => {
             code={code()}
             themeMode={themeMode()}
             onChange={handleCodeChange}
-            onRun={() => void executeCell()}
-            error={error()}
-            logs={logs()}
+            onRun={() => void executeCell(code(), paramValues(), true)}
+            error={execution.error()}
+            logs={execution.logs()}
           />
         </AccordionSection>
 
@@ -986,7 +972,7 @@ export const App: Component = () => {
             agentText={agentText()}
             lastPrompt={lastPrompt()}
             cacheHitNotice={cacheHitNotice()}
-            sandboxError={error()}
+            sandboxError={execution.error()}
             onSubmitPrompt={(p) => void handleSubmitPrompt(p)}
             onAskCodexFix={handleAskCodexFix}
             onInterrupt={() => void codex?.interruptTurn()}

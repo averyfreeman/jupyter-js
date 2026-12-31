@@ -99,9 +99,9 @@ function assertRegisteredMaps(option: EChartsOptionRecord): void {
 export function shouldUseNotMerge(opts: {
   topologyChanged: boolean;
   themeChanged: boolean;
-  codeRevisionChanged: boolean;
+  renderKeyChanged: boolean;
 }): boolean {
-  return opts.topologyChanged || opts.themeChanged || opts.codeRevisionChanged;
+  return opts.topologyChanged || opts.themeChanged || opts.renderKeyChanged;
 }
 
 export function applyChartThemeDefaults(
@@ -287,7 +287,7 @@ export function extractTimelineInfo(payload: ChartPayload | null): {
 export interface EChartCanvasProps {
   payload: ChartPayload | null;
   themeMode: ThemeMode;
-  codeRevision?: number;
+  renderKey?: string;
   error?: { kind: SandboxErrorKind; message: string } | null;
   onCaptureReady?: (handle: ChartCaptureHandle) => void;
   onTimelineStatusChange?: (status: TimelineStatus) => void;
@@ -301,7 +301,7 @@ export const EChartCanvas: Component<EChartCanvasProps> = (props) => {
   let resizeObserver: ResizeObserver | undefined;
   let lastTopologyKey: string | null = null;
   let lastThemeMode: ThemeMode | null = null;
-  let lastCodeRevision: number | null = null;
+  let lastRenderKey: string | null = null;
   let activeTimelineIndex = 0;
   let timelinePlaying = false;
   let timelineLabels: string[] = [];
@@ -481,13 +481,13 @@ export const EChartCanvas: Component<EChartCanvasProps> = (props) => {
   createEffect(() => {
     const payload = props.payload;
     const mode = props.themeMode;
-    const codeRevision = props.codeRevision ?? 0;
+    const renderKey = props.renderKey ?? '';
     if (!containerRef) return;
 
     if (!payload) {
       disposeInstances();
       lastTopologyKey = null;
-      lastCodeRevision = null;
+      lastRenderKey = null;
       hasTimeline = false;
       timelinePlaying = false;
       timelineLabels = [];
@@ -512,7 +512,7 @@ export const EChartCanvas: Component<EChartCanvasProps> = (props) => {
       const useNotMerge = shouldUseNotMerge({
         topologyChanged: topologyKey !== lastTopologyKey,
         themeChanged: mode !== lastThemeMode,
-        codeRevisionChanged: codeRevision !== lastCodeRevision,
+        renderKeyChanged: renderKey !== lastRenderKey,
       });
 
       const options: EChartsOptionRecord[] =
@@ -538,7 +538,7 @@ export const EChartCanvas: Component<EChartCanvasProps> = (props) => {
 
       lastTopologyKey = topologyKey;
       lastThemeMode = mode;
-      lastCodeRevision = codeRevision;
+      lastRenderKey = renderKey;
       props.onRenderError?.(null);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);

@@ -119,7 +119,7 @@ describe('Agent prompt -> code extraction -> sandbox execution flow', () => {
     const useNotMerge = shouldUseNotMerge({
       topologyChanged: false,
       themeChanged: false,
-      codeRevisionChanged: true,
+      renderKeyChanged: true,
     });
     expect(useNotMerge).toBe(true);
     chart.setOption(
