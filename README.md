@@ -2,7 +2,10 @@
 
 ![jupyter-js interactive computational notebook hero](assets/hero.png)
 
-Browser-native, real-time interactive computational notebook (`v0.4.2`) built with **Vite 8**, **SolidJS**, **Tailwind CSS v4 + DaisyUI v5** (Ocean Sunset light & dark themes + Earthy Forest controls), **CodeMirror 6**, **Apache ECharts 6**, **QuickJS WebAssembly** (isolated inside a Web Worker), and a **Codex App-Server v2 JSON-RPC 2.0** client.
+Browser-native, real-time interactive computational notebook (`v0.5.0`) built with **Vite 8**, **SolidJS**, **Tailwind CSS v4 + DaisyUI v5** (Ocean Sunset light & dark themes + Earthy Forest controls), **CodeMirror 6**, **Apache ECharts 6**, **QuickJS WebAssembly** (isolated inside a Web Worker), and a **Codex App-Server v2 JSON-RPC 2.0** client.
+
+- **Documentation & API Reference:** [https://averyfreeman.github.io/jupyter-js](https://averyfreeman.github.io/jupyter-js)
+- **Live Offline Demo:** [https://averyfreeman.github.io/jupyter-js/app/](https://averyfreeman.github.io/jupyter-js/app/)
 
 ## Quick Start
 
@@ -50,16 +53,20 @@ Toggle **Vite Stdio Bridge** on and click **Connect**. The Vite plugin (`vite-pl
 ## Scripts
 
 ```bash
-pnpm test       # Run Vitest unit & QuickJS sandbox integration tests
-pnpm typecheck  # Strict TypeScript check (tsc --noEmit)
-pnpm build      # Production build (emits QuickJS .wasm worker assets)
-pnpm preview    # Preview production bundle locally
+pnpm test        # Run Vitest unit, security, and QuickJS sandbox integration tests
+pnpm typecheck   # Strict TypeScript check (tsc --noEmit)
+pnpm build       # Production build (emits QuickJS .wasm worker assets)
+pnpm preview     # Preview production bundle locally
+pnpm docs:check  # Strict TypeDoc validation across all public TypeScript exports
+pnpm docs:dev    # Preview Astro Starlight docs site locally
+pnpm build:pages # Build Starlight docs + static /app/ live demo into site/dist/
 ```
 
 ## Architecture & Documentation
 
 - [CONTEXT.md](CONTEXT.md) — Canonical domain glossary
 - [AGENTS.md](AGENTS.md) — Project conventions, verification gates, and merge/semver tagging policy
+- [docs/blueprints/README.md](docs/blueprints/README.md) — Core-component blueprint, dependency graph, and test seams
 - [specs/001-interactive-notebook/spec.md](specs/001-interactive-notebook/spec.md) — Core notebook specification
 - [specs/003-static-snapshot-exports/spec.md](specs/003-static-snapshot-exports/spec.md) — Static snapshot exports specification
 - [docs/adr/0001-quickjs-wasm-worker-sandbox.md](docs/adr/0001-quickjs-wasm-worker-sandbox.md) — QuickJS WASM Web Worker sandbox

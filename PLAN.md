@@ -16,6 +16,7 @@
 - **`v0.4.0`:** [specs/008-local-datasets-v040/tasks.md](specs/008-local-datasets-v040/tasks.md) — Local Datasets (`data/` + `/__data/*` + CSV/TSV/JSON upload + BEA/BLS parser + ADR 0004) (`#36`–`#40`).
 - **`v0.4.1`:** [specs/009-execution-and-dataset-reliability/tasks.md](specs/009-execution-and-dataset-reliability/tasks.md) — Startup `data/` auto-load, ECharts render error boundary & dynamic map refresh, Codex `item/completed` reconciliation & fence hardening, `SandboxClient` guards (`#41`–`#45`).
 - **`v0.4.2`:** [specs/010-security-protocol-hardening/tasks.md](specs/010-security-protocol-hardening/tasks.md) — Dev-server Origin/Host trust boundary & `realpath` containment, protocol-accurate approval responses, headless controllers (`src/controllers/`), `__APP_VERSION__`, script escaping, and ADR 0005 (`#46`–`#50`).
+- **`v0.5.0`:** [specs/011-docs-site-and-pages/tasks.md](specs/011-docs-site-and-pages/tasks.md) — Core-component blueprint (`docs/blueprints/README.md`), complete TypeScript TSDoc + strict `pnpm docs:check` gate, Astro Starlight + `starlight-typedoc` docs site, static `/app/` live demo, and GitHub Pages publication (`#51`–`#55`).
 
 ## Global Constraints
 - Package manager: `pnpm` only; keep all project files and caches inside the workspace root.
