@@ -2,7 +2,7 @@
 
 ![jupyter-js interactive computational notebook hero](assets/hero.png)
 
-Browser-native, real-time interactive computational notebook (`v0.4.1`) built with **Vite 8**, **SolidJS**, **Tailwind CSS v4 + DaisyUI v5** (Ocean Sunset light & dark themes + Earthy Forest controls), **CodeMirror 6**, **Apache ECharts 6**, **QuickJS WebAssembly** (isolated inside a Web Worker), and a **Codex App-Server v2 JSON-RPC 2.0** client.
+Browser-native, real-time interactive computational notebook (`v0.4.2`) built with **Vite 8**, **SolidJS**, **Tailwind CSS v4 + DaisyUI v5** (Ocean Sunset light & dark themes + Earthy Forest controls), **CodeMirror 6**, **Apache ECharts 6**, **QuickJS WebAssembly** (isolated inside a Web Worker), and a **Codex App-Server v2 JSON-RPC 2.0** client.
 
 ## Quick Start
 
@@ -66,3 +66,4 @@ pnpm preview    # Preview production bundle locally
 - [docs/adr/0002-codex-app-server-v2-rpc-and-bridge.md](docs/adr/0002-codex-app-server-v2-rpc-and-bridge.md) — Codex App-Server v2 RPC & Vite bridge
 - [docs/adr/0003-client-side-static-snapshot-exports.md](docs/adr/0003-client-side-static-snapshot-exports.md) — Client-side static snapshot exports
 - [docs/adr/0004-local-datasets-and-mcp-api-boundary.md](docs/adr/0004-local-datasets-and-mcp-api-boundary.md) — Local datasets (`data/`) & MCP external API boundary
+- [docs/adr/0005-dev-server-trust-boundary-and-execution-controllers.md](docs/adr/0005-dev-server-trust-boundary-and-execution-controllers.md) — Dev-server Origin/Host trust boundary & headless controllers

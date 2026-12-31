@@ -58,3 +58,12 @@ A timestamped Work History record storing `{ id, title, savedAt, code, params, s
 
 ## Local Dataset
 A parsed tabular or JSON dataset loaded from the `data/` directory (via `/__data`) or browser upload into the Sandbox Runtime's frozen `datasets.<key>` map, with a compact schema summary (key, columns, row count, 3 sample rows) shared with Codex prompts.
+
+## Trusted Local Request
+An HTTP or WebSocket upgrade request verified by `isTrustedLocalRequest()` to target a loopback `Host` (`localhost`, `127.0.0.1`, `[::1]`) with either a matching same-origin `Origin` header or no `Origin` header (local non-browser client), defending `/__codex_proxy`, `/__codex_bridge`, and `/__data/*` against CSWSH and DNS rebinding.
+
+## Render Key
+A canonical identity string derived from cell source code, loaded dataset signatures (`key:rowCount:columns`), and explicit reset nonces (`computeRenderKey()`). `EChartCanvas` passes `notMerge: true` whenever the Render Key changes and reserves `notMerge: false` strictly for same-code 60fps parameter updates.
+
+## Run Generation
+A monotonically increasing integer token allocated per `executionController.execute()` call and re-checked after each asynchronous boundary (`ensureDatasetsForCode`, `sandbox.run`) so superseded executions never overwrite newer results or clear `running` prematurely.

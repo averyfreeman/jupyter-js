@@ -24,11 +24,11 @@
 **Interfaces:**
 - Produces: `isLoopbackHostHeader(host)`, `isTrustedLocalRequest(headers)`, exported `attachCodexEndpoints`, `attachDataMiddleware`
 
-- [ ] **Step 1: Write failing tests in `vite-plugin-codex-bridge.test.ts` for foreign-Origin 403 rejection, same-origin acceptance, non-loopback Host rejection, and `data/` symlink escape 403**
-- [ ] **Step 2: Run `pnpm test` to verify failures**
-- [ ] **Step 3: Implement `isTrustedLocalRequest` and `fs.realpath` containment in `src/lib/codexProxy.ts` & `vite-plugin-codex-bridge.ts`**
-- [ ] **Step 4: Run `pnpm test && pnpm typecheck && pnpm build`**
-- [ ] **Step 5: Commit atomically referencing `#46`**
+- [x] **Step 1: Write failing tests in `vite-plugin-codex-bridge.test.ts` for foreign-Origin 403 rejection, same-origin acceptance, non-loopback Host rejection, and `data/` symlink escape 403**
+- [x] **Step 2: Run `pnpm test` to verify failures**
+- [x] **Step 3: Implement `isTrustedLocalRequest` and `fs.realpath` containment in `src/lib/codexProxy.ts` & `vite-plugin-codex-bridge.ts`**
+- [x] **Step 4: Run `pnpm test && pnpm typecheck && pnpm build`**
+- [x] **Step 5: Commit atomically referencing `#46`**
 
 ---
 
@@ -44,11 +44,11 @@
 **Interfaces:**
 - Produces: `buildApprovalResponse(approval: PendingApproval, decision: ApprovalDecision): Record<string, unknown>`, `CodexRpcClient.respondApproval(approvalOrId, decision)`
 
-- [ ] **Step 1: Write failing unit tests in `src/lib/codexRpc.test.ts` covering all 5 approval methods (`commandExecution`, `fileChange`, `permissions`, `execCommandApproval`, `applyPatchApproval`)**
-- [ ] **Step 2: Run `pnpm test` to verify failures**
-- [ ] **Step 3: Implement `buildApprovalResponse` and wire `App.tsx`**
-- [ ] **Step 4: Run `pnpm test && pnpm typecheck && pnpm build`**
-- [ ] **Step 5: Commit atomically referencing `#47`**
+- [x] **Step 1: Write failing unit tests in `src/lib/codexRpc.test.ts` covering all 5 approval methods (`commandExecution`, `fileChange`, `permissions`, `execCommandApproval`, `applyPatchApproval`)**
+- [x] **Step 2: Run `pnpm test` to verify failures**
+- [x] **Step 3: Implement `buildApprovalResponse` and wire `App.tsx`**
+- [x] **Step 4: Run `pnpm test && pnpm typecheck && pnpm build`**
+- [x] **Step 5: Commit atomically referencing `#47`**
 
 ---
 
@@ -66,11 +66,11 @@
 **Interfaces:**
 - Produces: `computeRenderKey(code, datasets)`, `createExecutionController(deps)`, `EChartCanvasProps.renderKey?: string`
 
-- [ ] **Step 1: Write failing unit tests in `src/controllers/executionController.test.ts` covering B3 (dismissed dataset stays removed), B4 (out-of-order async run generation race & `running` state), and B5 (`renderKey` triggers `notMerge: true` on code edit + slider drag)**
-- [ ] **Step 2: Run `pnpm test` to verify failures**
-- [ ] **Step 3: Implement `executionController`, update `EChartCanvas` to use `renderKey`, and add manual **Load** button in missing-dataset banner**
-- [ ] **Step 4: Run `pnpm test && pnpm typecheck && pnpm build`**
-- [ ] **Step 5: Commit atomically referencing `#48`**
+- [x] **Step 1: Write failing unit tests in `src/controllers/executionController.test.ts` covering B3 (dismissed dataset stays removed), B4 (out-of-order async run generation race & `running` state), and B5 (`renderKey` triggers `notMerge: true` on code edit + slider drag)**
+- [x] **Step 2: Run `pnpm test` to verify failures**
+- [x] **Step 3: Implement `executionController`, update `EChartCanvas` to use `renderKey`, and add manual **Load** button in missing-dataset banner**
+- [x] **Step 4: Run `pnpm test && pnpm typecheck && pnpm build`**
+- [x] **Step 5: Commit atomically referencing `#48`**
 
 ---
 
@@ -90,11 +90,11 @@
 **Interfaces:**
 - Produces: `createDatasetsController`, `createCodexSession`, `createHistoryController`, streamlined `src/App.tsx`
 
-- [ ] **Step 1: Write failing unit tests for `datasetsController`, `codexSession`, and `historyController`**
-- [ ] **Step 2: Implement controllers and rewire `src/App.tsx`**
-- [ ] **Step 3: Perform post-refactor bug audit across all 4 controllers and `App.tsx`, fixing any defects found**
-- [ ] **Step 4: Run `pnpm test && pnpm typecheck && pnpm build`**
-- [ ] **Step 5: Commit atomically referencing `#49`**
+- [x] **Step 1: Write failing unit tests for `datasetsController`, `codexSession`, and `historyController`**
+- [x] **Step 2: Implement controllers and rewire `src/App.tsx`**
+- [x] **Step 3: Perform post-refactor bug audit across all 4 controllers and `App.tsx`, fixing any defects found**
+- [x] **Step 4: Run `pnpm test && pnpm typecheck && pnpm build`**
+- [x] **Step 5: Commit atomically referencing `#49`**
 
 ---
 
@@ -110,7 +110,7 @@
 - Modify: `PLAN.md`, `README.md`, `CONTEXT.md`
 - Create: `docs/adr/0005-dev-server-trust-boundary-and-execution-controllers.md`
 
-- [ ] **Step 1: Write failing tests for script-escaping (`<!--`, `\u2028`, `\u2029`) and `__APP_VERSION__`**
-- [ ] **Step 2: Implement `__APP_VERSION__` define, script-escaping hardening, ADR 0005, and doc sync**
-- [ ] **Step 3: Run `pnpm test && pnpm typecheck && pnpm build`**
-- [ ] **Step 4: Commit atomically referencing `#50`**
+- [x] **Step 1: Write failing tests for script-escaping (`<!--`, `\u2028`, `\u2029`) and `__APP_VERSION__`**
+- [x] **Step 2: Implement `__APP_VERSION__` define, script-escaping hardening, ADR 0005, and doc sync**
+- [x] **Step 3: Run `pnpm test && pnpm typecheck && pnpm build`**
+- [x] **Step 4: Commit atomically referencing `#50`**

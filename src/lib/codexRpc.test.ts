@@ -58,7 +58,7 @@ describe('CodexRpcClient', () => {
       jsonrpc: '2.0',
       method: 'initialize',
       params: {
-        clientInfo: { name: 'jupyter-js' },
+        clientInfo: { name: 'jupyter-js', version: __APP_VERSION__ },
       },
     });
     ws.receive({ jsonrpc: '2.0', id: ws.sent[0]?.id, result: { userAgent: 'codex/0.180.0' } });

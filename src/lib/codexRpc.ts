@@ -232,7 +232,7 @@ export class CodexRpcClient {
         clientInfo: {
           name: 'jupyter-js',
           title: 'jupyter-js Interactive Notebook',
-          version: '0.1.0',
+          version: typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.4.2',
         },
         capabilities: null,
       });

@@ -172,4 +172,27 @@ describe('generateTextExport', () => {
     expect(next.content.startsWith("'use client';")).toBe(true);
     expect(next.content).toContain("import('echarts')");
   });
+
+  it('escapes inline script breakouts (</script>, <!--, U+2028, U+2029) in HTML exports (B7)', () => {
+    const hostile = freezeSnapshot({
+      payload: {
+        kind: 'single',
+        option: {
+          title: { text: 'Test <!-- </script><script>alert(1)</script>\u2028\u2029' },
+          series: [],
+        },
+      },
+      themeMode: 'dark',
+      params: {},
+      code: 'export function render() { return {}; }',
+      exportedAt: '2026-12-30T12:00:00.000Z',
+    });
+    const html = generateTextExport(hostile, 'html').content;
+    const scriptMatches = html.match(/<script\b[^>]*>[\s\S]*?<\/script>/gi) ?? [];
+    expect(scriptMatches).toHaveLength(2); // 1 CDN echarts script + 1 inline render script
+    expect(scriptMatches[1]).not.toContain('<!--');
+    expect(scriptMatches[1]).not.toContain('\u2028');
+    expect(scriptMatches[1]).not.toContain('\u2029');
+    expect(scriptMatches[1]).toContain('\\u003c/script>');
+  });
 });

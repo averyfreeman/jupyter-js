@@ -9,6 +9,13 @@
 - **Tasks 1–7 (Completed):** Core notebook scaffold, `@param` parser, QuickJS WASM worker + watchdog, Codex App-Server v2 RPC client + Vite bridge, offline GeoJSON + presets, SolidJS + CodeMirror + ECharts UI (`#1`–`#7`).
 - **Tasks 8–12 (Completed):** [specs/002-ocean-sunset-layout/tasks.md](specs/002-ocean-sunset-layout/tasks.md) — Ocean Sunset light/dark themes, X/Y scrolling, collapsible vertical accordions, dynamic `@param` labels, USA GeoJSON, Blank Canvas preset, and Preset 3 interrupt fix (`#8`–`#12`).
 - **Tasks 13–17 (`v0.1.0`):** [specs/003-static-snapshot-exports/tasks.md](specs/003-static-snapshot-exports/tasks.md) — Client-side static single-frame snapshot exports (JSON, PNG 2x, WebP, HTML5, SVG, SolidJS, React/Preact, Astro, Next.js), `spec-bbq` docs, `AGENTS.md`, and `v0.1.0` release tag (`#14`–`#18`).
+- **`v0.1.1`:** [specs/004-codex-ws-proxy-fix/tasks.md](specs/004-codex-ws-proxy-fix/tasks.md) — Loopback `/__codex_proxy` WS proxy & `CodexRpcClient` handshake error preservation (`#19`–`#21`).
+- **`v0.1.2`:** [specs/005-ui-history-timeline/tasks.md](specs/005-ui-history-timeline/tasks.md) — Work History dropdown + Save/Import/Delete, synced timeline Play/Pause, collapsed Export accordion, floating Jump-to-bottom (`#22`–`#26`).
+- **`v0.2.0`:** [specs/006-ai-inference-v020/tasks.md](specs/006-ai-inference-v020/tasks.md) — Dynamic `model/list`, per-model reasoning effort selector, Context & Cache toggle, separated Agent Message vs Code Stream, Ask Codex to Fix Error (`#27`–`#31`).
+- **`v0.3.0`:** [specs/007-animated-exports-v030/tasks.md](specs/007-animated-exports-v030/tasks.md) — Animated HTML5, Animated WebM Video, and Multi-Period JSON exports auto-defaulted for timeline charts (`#32`–`#35`).
+- **`v0.4.0`:** [specs/008-local-datasets-v040/tasks.md](specs/008-local-datasets-v040/tasks.md) — Local Datasets (`data/` + `/__data/*` + CSV/TSV/JSON upload + BEA/BLS parser + ADR 0004) (`#36`–`#40`).
+- **`v0.4.1`:** [specs/009-execution-and-dataset-reliability/tasks.md](specs/009-execution-and-dataset-reliability/tasks.md) — Startup `data/` auto-load, ECharts render error boundary & dynamic map refresh, Codex `item/completed` reconciliation & fence hardening, `SandboxClient` guards (`#41`–`#45`).
+- **`v0.4.2`:** [specs/010-security-protocol-hardening/tasks.md](specs/010-security-protocol-hardening/tasks.md) — Dev-server Origin/Host trust boundary & `realpath` containment, protocol-accurate approval responses, headless controllers (`src/controllers/`), `__APP_VERSION__`, script escaping, and ADR 0005 (`#46`–`#50`).
 
 ## Global Constraints
 - Package manager: `pnpm` only; keep all project files and caches inside the workspace root.

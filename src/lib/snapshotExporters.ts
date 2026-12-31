@@ -5,7 +5,10 @@ import type {
 } from '../types/export';
 
 function safeInlineJson(value: unknown): string {
-  return JSON.stringify(value, null, 2).replace(/<\/script/gi, '<\\/script');
+  return JSON.stringify(value, null, 2)
+    .replace(/</g, '\\u003c')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
 }
 
 function escapeHtml(text: string): string {
@@ -16,14 +19,25 @@ function escapeHtml(text: string): string {
     .replace(/"/g, '&quot;');
 }
 
+function sanitizeScriptComment(text: string): string {
+  return text
+    .replace(/\*\//g, '* /')
+    .replace(/<\/script/gi, '<\\/script')
+    .replace(/<!--/g, '<\\!--')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+}
+
 function buildProvenanceComment(snapshot: FrozenSnapshot): string {
-  const safeCode = snapshot.code.replace(/\*\//g, '* /');
+  const safeCode = sanitizeScriptComment(snapshot.code);
+  const safeTitle = sanitizeScriptComment(snapshot.title);
+  const safeParams = sanitizeScriptComment(JSON.stringify(snapshot.params));
   return [
     '/*',
     ` * Exported from jupyter-js (${snapshot.exportedAt})`,
-    ` * Title: ${snapshot.title}`,
+    ` * Title: ${safeTitle}`,
     ` * Theme: ${snapshot.themeMode}`,
-    ` * Frozen Params: ${JSON.stringify(snapshot.params)}`,
+    ` * Frozen Params: ${safeParams}`,
     ' *',
     ' * Original Notebook Cell Source (for manual reference/editing):',
     ...safeCode.split('\n').map((line) => ` * ${line}`),
