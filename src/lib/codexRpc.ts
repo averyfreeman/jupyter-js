@@ -14,6 +14,13 @@ import type {
   ReasoningEffortOption,
   SendPromptOptions,
 } from '../types/codex';
+import type {
+  CodexApprovalResponsePayload,
+  CodexGrantedPermissionProfile,
+  CodexInitializeParams,
+  CodexThreadStartParams,
+  CodexTurnStartParams,
+} from '../types/codexProtocol';
 
 /** Minimal WebSocket interface enabling deterministic mock transports in unit tests. */
 export interface WebSocketLike {
@@ -100,7 +107,7 @@ When asked to create or modify a visualization:
 export function buildApprovalResponse(
   approval: PendingApproval,
   decision: ApprovalDecision,
-): Record<string, unknown> {
+): CodexApprovalResponsePayload {
   if (
     approval.method === 'execCommandApproval' ||
     approval.method === 'applyPatchApproval'
@@ -130,12 +137,13 @@ export function buildApprovalResponse(
       typeof raw.permissions === 'object' && raw.permissions !== null
         ? (raw.permissions as Record<string, unknown>)
         : {};
-    const granted: Record<string, unknown> = {};
+    const granted: CodexGrantedPermissionProfile = {};
     if (requested.network && typeof requested.network === 'object') {
-      granted.network = requested.network;
+      granted.network = requested.network as CodexGrantedPermissionProfile['network'];
     }
     if (requested.fileSystem && typeof requested.fileSystem === 'object') {
-      granted.fileSystem = requested.fileSystem;
+      granted.fileSystem =
+        requested.fileSystem as CodexGrantedPermissionProfile['fileSystem'];
     }
     return {
       permissions: granted,
@@ -286,25 +294,29 @@ export class CodexRpcClient {
 
     try {
       // 1. initialize
-      await this.request('initialize', {
+      const initParams: CodexInitializeParams = {
         clientInfo: {
           name: 'jupyter-js',
           title: 'jupyter-js Interactive Notebook',
-          version: typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.4.2',
+          version: typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.6.0',
         },
         capabilities: null,
-      });
+      };
+      await this.request('initialize', initParams);
 
       // 2. initialized notification (no id)
       this.notify('initialized');
 
       // 3. thread/start with notebook developerInstructions & read-only sandbox
-      const threadRes = (await this.request('thread/start', {
+      const threadParams: CodexThreadStartParams = {
         developerInstructions: NOTEBOOK_DEVELOPER_INSTRUCTIONS,
         sandbox: 'read-only',
         approvalPolicy: 'on-request',
         ephemeral: true,
-      })) as { thread?: { id?: string } };
+      };
+      const threadRes = (await this.request('thread/start', threadParams)) as {
+        thread?: { id?: string };
+      };
 
       const threadId = threadRes?.thread?.id;
       if (!threadId) {
@@ -390,13 +402,13 @@ export class CodexRpcClient {
     }
     const fullText = sections.join('\n\n');
 
-    const params: Record<string, unknown> = {
+    const params: CodexTurnStartParams = {
       threadId: this._threadId,
       input: [{ type: 'text', text: fullText, text_elements: [] }],
       summary: opts.summary ?? 'concise',
+      ...(opts.model ? { model: opts.model } : {}),
+      ...(opts.effort ? { effort: opts.effort } : {}),
     };
-    if (opts.model) params.model = opts.model;
-    if (opts.effort) params.effort = opts.effort;
 
     const res = (await this.request('turn/start', params)) as {
       turn?: { id?: string };
