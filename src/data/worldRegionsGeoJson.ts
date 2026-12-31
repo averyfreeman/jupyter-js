@@ -1,22 +1,42 @@
+/**
+ * Offline simplified world macro-regions GeoJSON map (`world-regions`, 6 continents)
+ * pre-registered with Apache ECharts for offline geospatial visualizations.
+ *
+ * @module
+ */
+
+/** Built-in ECharts map name for the 6-continent world regions GeoJSON. */
 export const WORLD_REGIONS_MAP_NAME = 'world-regions';
 
+/** Minimal GeoJSON polygon feature compatible with `echarts.registerMap()`. */
 export interface GeoJsonFeature {
+  /** GeoJSON feature discriminator. */
   type: 'Feature';
+  /** Region display name and `[lon, lat]` centroid label point (`cp`). */
   properties: {
+    /** Region name matched by ECharts map series data items. */
     name: string;
+    /** Label center coordinate `[longitude, latitude]`. */
     cp: [number, number];
   };
+  /** Polygon ring coordinates in WGS84 `[lon, lat]` degrees. */
   geometry: {
+    /** GeoJSON polygon geometry type. */
     type: 'Polygon';
+    /** Closed outer (and optional inner) coordinate rings. */
     coordinates: number[][][];
   };
 }
 
+/** Minimal GeoJSON FeatureCollection accepted by `echarts.registerMap()`. */
 export interface GeoJsonFeatureCollection {
+  /** GeoJSON collection discriminator. */
   type: 'FeatureCollection';
+  /** Non-empty list of polygon features. */
   features: GeoJsonFeature[];
 }
 
+/** Bundled offline 6-continent GeoJSON FeatureCollection registered under `'world-regions'`. */
 export const WORLD_REGIONS_GEOJSON: GeoJsonFeatureCollection = {
   type: 'FeatureCollection',
   features: [

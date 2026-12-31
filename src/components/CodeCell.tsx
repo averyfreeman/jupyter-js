@@ -1,3 +1,9 @@
+/**
+ * CodeMirror 6 TypeScript Notebook Cell editor with `Shift+Enter` execution,
+ * Ocean Sunset light/dark theming, sandbox error display, and console log drawer.
+ *
+ * @module
+ */
 import { createEffect, onCleanup, onMount, Show, type Component } from 'solid-js';
 import { Compartment, EditorState, Prec } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
@@ -25,15 +31,23 @@ const oceanSunsetLightEditor = EditorView.theme({
   },
 });
 
+/** Props accepted by {@link CodeCell}. */
 export interface CodeCellProps {
+  /** Active Notebook Cell TypeScript source code. */
   code: string;
+  /** Active Ocean Sunset color mode synced into the CodeMirror theme compartment. */
   themeMode: ThemeMode;
+  /** Fired whenever the user edits the document in CodeMirror. */
   onChange: (code: string) => void;
+  /** Fired when the user presses `Shift+Enter` inside the editor. */
   onRun: () => void;
+  /** Active sandbox or render error displayed below the editor, or `null`. */
   error: { kind: SandboxErrorKind; message: string } | null;
+  /** Captured `console.log`/`warn`/`info` output lines from the latest run. */
   logs: string[];
 }
 
+/** Resizable CodeMirror 6 TypeScript code editor with integrated sandbox console output. */
 export const CodeCell: Component<CodeCellProps> = (props) => {
   let hostRef: HTMLDivElement | undefined;
   let view: EditorView | undefined;

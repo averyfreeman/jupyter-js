@@ -1,14 +1,29 @@
+/**
+ * Local Datasets management panel for uploading browser CSV/TSV/JSON files, scanning
+ * the project `data/` folder, and inspecting loaded `datasets.<key>` schemas.
+ *
+ * @module
+ */
 import { For, Show, type Component } from 'solid-js';
 import type { DataFileEntry, LoadedDataset } from '../types/dataset';
 
+/** Props accepted by {@link DatasetsPanel}. */
 export interface DatasetsPanelProps {
+  /** Datasets currently loaded into QuickJS and Codex prompt context. */
   datasets: LoadedDataset[];
+  /** Files discovered inside the local `data/` directory via `/__data/list`. */
   availableFiles: DataFileEntry[];
+  /** `true` while fetching or parsing dataset files. */
   loading: boolean;
+  /** Short status notice displayed alongside toolbar actions. */
   notice: string;
+  /** Re-scans `data/` for newly added files. */
   onRefreshAvailable: () => void;
+  /** Loads a discovered file from `data/` by basename. */
   onLoadFromDataDir: (filename: string) => void;
+  /** Parses and loads a browser-selected `File`. */
   onUploadFile: (file: File) => void;
+  /** Removes a loaded dataset by its normalized `key`. */
   onRemoveDataset: (key: string) => void;
 }
 
@@ -18,6 +33,7 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+/** Panel displaying `data/` quick-load buttons, file upload, and loaded dataset summaries. */
 export const DatasetsPanel: Component<DatasetsPanelProps> = (props) => {
   let fileInputRef: HTMLInputElement | undefined;
 

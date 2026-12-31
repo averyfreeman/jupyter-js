@@ -1,36 +1,68 @@
+/**
+ * Codex App-Server prompt composer, dynamic model/reasoning selectors, separated
+ * Agent Message vs. Generated Code Stream drawer, and collapsible connection setup.
+ *
+ * @module
+ */
 import { createEffect, createMemo, createSignal, For, Show, type Component } from 'solid-js';
 import type { CodexModelInfo, ConnectionState } from '../types/codex';
 import type { SandboxErrorKind } from '../types/sandbox';
 import { formatEffortLabel } from '../lib/codexPrefs';
 import { splitAgentResponse } from '../lib/paramParser';
 
+/** Props accepted by {@link AgentPromptBar}. */
 export interface AgentPromptBarProps {
+  /** Target WebSocket URL for `codex app-server`. */
   wsUrl: string;
+  /** Updates `wsUrl`. */
   onWsUrlChange: (url: string) => void;
+  /** Whether Vite stdio bridge mode is enabled. */
   useDevBridge: boolean;
+  /** Toggles Vite stdio bridge mode. */
   onToggleDevBridge: (useBridge: boolean) => void;
+  /** Active Codex connection state. */
   connectionState: ConnectionState;
+  /** Status or error text associated with the connection. */
   connectionMessage: string;
+  /** Initiates connection and handshake. */
   onConnect: () => void;
+  /** Disconnects from `codex app-server`. */
   onDisconnect: () => void;
+  /** Available models queried via `model/list`. */
   models: CodexModelInfo[];
+  /** Currently selected model ID. */
   selectedModel: string;
+  /** Updates the selected model ID. */
   onSelectModel: (model: string) => void;
+  /** Currently selected reasoning effort ID. */
   selectedEffort: string;
+  /** Updates the selected reasoning effort ID. */
   onSelectEffort: (effort: string) => void;
+  /** Whether Context & Cache is enabled. */
   contextCacheEnabled: boolean;
+  /** Toggles Context & Cache. */
   onToggleContextCache: (enabled: boolean) => void;
+  /** `true` while a turn is actively streaming. */
   streaming: boolean;
+  /** Accumulated reasoning summary text. */
   thoughtText: string;
+  /** Accumulated agent response Markdown. */
   agentText: string;
+  /** Last submitted user prompt for one-click reuse. */
   lastPrompt: string;
+  /** Non-empty badge label when the latest turn hit local cache. */
   cacheHitNotice: string;
+  /** Active sandbox/render error enabling "Ask Codex to Fix Error". */
   sandboxError: { kind: SandboxErrorKind; message: string } | null;
+  /** Submits a new natural-language visualization prompt. */
   onSubmitPrompt: (prompt: string) => void;
+  /** Sends a targeted fix prompt for `sandboxError`. */
   onAskCodexFix: () => void;
+  /** Interrupts the active streaming turn. */
   onInterrupt: () => void;
 }
 
+/** Natural-language Codex prompt panel with model/effort controls and live response drawer. */
 export const AgentPromptBar: Component<AgentPromptBarProps> = (props) => {
   const [prompt, setPrompt] = createSignal('');
   const [drawerOpen, setDrawerOpen] = createSignal(false);

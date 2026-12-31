@@ -1,11 +1,21 @@
+/**
+ * Modal dialog presenting server-initiated Codex command, file-change, and permission
+ * approval requests for explicit user review.
+ *
+ * @module
+ */
 import { Show, type Component } from 'solid-js';
 import type { ApprovalDecision, PendingApproval } from '../types/codex';
 
+/** Props accepted by {@link ApprovalModal}. */
 export interface ApprovalModalProps {
+  /** Active approval request at the front of the queue, or `null` when hidden. */
   approval: PendingApproval | null;
+  /** Invoked when the user declines, approves once, or approves for the session. */
   onDecision: (decision: ApprovalDecision) => void;
 }
 
+/** DaisyUI modal dialog for reviewing Codex App-Server approval requests. */
 export const ApprovalModal: Component<ApprovalModalProps> = (props) => {
   return (
     <Show when={props.approval}>

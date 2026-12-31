@@ -1,3 +1,9 @@
+/**
+ * Deterministic snapshot freezing utilities that collapse (or preserve) `timeline` charts,
+ * apply theme defaults, and bundle only referenced GeoJSON maps (ADR 0003).
+ *
+ * @module
+ */
 import type { EChartsOptionRecord } from '../types/sandbox';
 import type { FreezeInput, FrozenSnapshot } from '../types/export';
 import { applyChartThemeDefaults } from '../components/EChartCanvas';
@@ -7,6 +13,12 @@ import {
 } from '../data/worldRegionsGeoJson';
 import { USA_GEOJSON, USA_MAP_NAME } from '../data/usaRegionsGeoJson';
 
+/**
+ * Converts a chart title into a lowercase ASCII filename slug.
+ *
+ * @param raw - Raw chart title string.
+ * @returns Hyphenated filename slug, or `'jupyter-js-snapshot'` if empty.
+ */
 export function slugifyFilename(raw: string): string {
   const cleaned = raw
     .toLowerCase()
@@ -15,6 +27,12 @@ export function slugifyFilename(raw: string): string {
   return cleaned || 'jupyter-js-snapshot';
 }
 
+/**
+ * Reads `baseOption.timeline.currentIndex` from an ECharts option object, defaulting to `0`.
+ *
+ * @param option - Raw ECharts option object.
+ * @returns Non-negative integer frame index.
+ */
 export function readTimelineCurrentIndex(option: EChartsOptionRecord): number {
   const base = option.baseOption;
   if (!base || typeof base !== 'object' || Array.isArray(base)) return 0;
@@ -28,6 +46,14 @@ export function readTimelineCurrentIndex(option: EChartsOptionRecord): number {
   return 0;
 }
 
+/**
+ * Collapses an ECharts `baseOption` + `options[]` timeline specification into a single static
+ * frame option at `activeIndex`, merging matching series entries and removing `timeline`.
+ *
+ * @param option - Raw ECharts option object.
+ * @param activeIndex - Optional frame index override; defaults to `baseOption.timeline.currentIndex`.
+ * @returns Single-frame ECharts option object.
+ */
 export function collapseTimelineFrame(
   option: EChartsOptionRecord,
   activeIndex?: number,
@@ -171,6 +197,13 @@ function enableTimelineAutoPlay(option: EChartsOptionRecord): EChartsOptionRecor
   };
 }
 
+/**
+ * Produces a self-contained {@link FrozenSnapshot} from the active chart payload, theme mode,
+ * parameter values, and Notebook Cell source, bundling only referenced GeoJSON maps.
+ *
+ * @param input - Snapshot freezing options (`preserveTimeline: true` retains all periods with `autoPlay: true`).
+ * @returns Deterministic {@link FrozenSnapshot} consumed by text and visual exporters.
+ */
 export function freezeSnapshot(input: FreezeInput): FrozenSnapshot {
   const rawCharts =
     input.payload.kind === 'multi'

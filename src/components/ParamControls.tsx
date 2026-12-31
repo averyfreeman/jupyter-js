@@ -1,13 +1,25 @@
+/**
+ * Reactive DaisyUI parameter control strip dynamically rendered from `// @param` metadata
+ * comments (earthy forest green range sliders, boolean toggles, and select dropdowns).
+ *
+ * @module
+ */
 import { For, Match, Show, Switch, type Component } from 'solid-js';
 import type { ParamSpec, ParamValue, ParamValues } from '../types/params';
 
+/** Props accepted by {@link ParamControls}. */
 export interface ParamControlsProps {
+  /** Ordered parameter declarations parsed from the active Notebook Cell. */
   specs: ParamSpec[];
+  /** Current bound parameter values. */
   values: ParamValues;
+  /** Fired whenever the user drags a slider, flips a toggle, or picks a select option. */
   onChange: (name: string, value: ParamValue) => void;
+  /** Restores all parameter values to their `@param` defaults. */
   onReset: () => void;
 }
 
+/** Reactive parameter control strip bound to the Notebook Cell's `@param` declarations. */
 export const ParamControls: Component<ParamControlsProps> = (props) => {
   return (
     <div class="border-t border-base-content/10 bg-base-200/40 px-3 py-2.5">

@@ -1,8 +1,21 @@
+/**
+ * Bundled offline starter Notebook Presets (Parametric Signal & Pie, Geospatial Time Series,
+ * Infinite Loop Safety, and Blank Canvas).
+ *
+ * @module
+ */
+
+/** Metadata and TypeScript source for a built-in starter Notebook Preset. */
 export interface NotebookPreset {
+  /** Stable preset identifier stored in active drafts (`preset:<id>`). */
   id: string;
+  /** Display title shown in the navbar Presets dropdown. */
   title: string;
+  /** Short one-line summary of the preset. */
   subtitle: string;
+  /** Self-contained QuickJS-compatible TypeScript cell source. */
   code: string;
+  /** When `true`, represents an empty canvas prior to calculation. */
   blank?: boolean;
 }
 
@@ -290,6 +303,7 @@ export function render(params: Record<string, any>) {
 }
 `;
 
+/** Ordered catalog of all 4 offline starter presets bundled with `jupyter-js`. */
 export const NOTEBOOK_PRESETS: NotebookPreset[] = [
   {
     id: 'parametric-signal',

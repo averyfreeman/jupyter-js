@@ -1,3 +1,9 @@
+/**
+ * Persistent Apache ECharts 6 canvas host with built-in and dynamic GeoJSON map
+ * registration, `renderKey`-driven `notMerge` policy, timeline playback, and render error capture.
+ *
+ * @module
+ */
 import { createEffect, onCleanup, onMount, Show, type Component } from 'solid-js';
 import * as echarts from 'echarts';
 import type {
@@ -15,6 +21,10 @@ import { USA_GEOJSON, USA_MAP_NAME } from '../data/usaRegionsGeoJson';
 
 let builtInMapsRegistered = false;
 
+/**
+ * Registers the bundled offline GeoJSON maps (`'world-regions'`, `'usa'`, `'USA'`, `'US'`)
+ * with Apache ECharts once per process.
+ */
 export function ensureBuiltInMapsRegistered(): void {
   if (builtInMapsRegistered) return;
   echarts.registerMap(
@@ -28,6 +38,13 @@ export function ensureBuiltInMapsRegistered(): void {
   builtInMapsRegistered = true;
 }
 
+/**
+ * Checks whether an arbitrary payload value is a valid GeoJSON `FeatureCollection`
+ * (with non-empty `features`) or inline `<svg>` string accepted by `echarts.registerMap()`.
+ *
+ * @param input - Candidate map payload from a Notebook Cell's `maps` object.
+ * @returns `true` if `input` is structurally valid for ECharts map registration.
+ */
 export function isValidGeoJson(input: unknown): boolean {
   if (typeof input === 'string') {
     return input.trim().startsWith('<svg');
@@ -42,6 +59,12 @@ export function isValidGeoJson(input: unknown): boolean {
   return Array.isArray(rec.features) && rec.features.length > 0;
 }
 
+/**
+ * Validates and registers (or re-registers) custom GeoJSON maps returned on `payload.maps`.
+ *
+ * @param maps - Record mapping custom ECharts map names to GeoJSON `FeatureCollection`s.
+ * @throws Error if any entry fails {@link isValidGeoJson} validation.
+ */
 export function registerDynamicMaps(maps?: Record<string, unknown>): void {
   if (!maps) return;
   for (const [name, geoJson] of Object.entries(maps)) {
@@ -96,14 +119,33 @@ function assertRegisteredMaps(option: EChartsOptionRecord): void {
   }
 }
 
+/**
+ * Determines whether `chart.setOption()` must pass `notMerge: true` (clean slate) versus
+ * `notMerge: false` (incremental 60fps parameter update on unchanged code and topology).
+ *
+ * @param opts - Flags indicating topology, theme, or `renderKey` transitions.
+ * @returns `true` if ECharts should replace prior option state cleanly.
+ */
 export function shouldUseNotMerge(opts: {
+  /** Chart structure, chart count, or referenced map names changed. */
   topologyChanged: boolean;
+  /** Light/dark Ocean Sunset theme changed. */
   themeChanged: boolean;
+  /** Cell source, loaded dataset signature, or explicit Run reset nonce changed. */
   renderKeyChanged: boolean;
 }): boolean {
   return opts.topologyChanged || opts.themeChanged || opts.renderKeyChanged;
 }
 
+/**
+ * Decorates an ECharts option (recursively across `baseOption` and `options[]`) with
+ * legible Ocean Sunset light/dark text, axis, gridline, and pie-label defaults without
+ * overriding explicit author styles.
+ *
+ * @param option - Raw ECharts option object.
+ * @param themeMode - Active `'dark'` or `'light'` mode.
+ * @returns Theme-decorated ECharts option object.
+ */
 export function applyChartThemeDefaults(
   option: EChartsOptionRecord,
   themeMode: ThemeMode,
@@ -228,6 +270,13 @@ export function applyChartThemeDefaults(
   return next;
 }
 
+/**
+ * Computes a topology key describing single vs. multi-chart count, timeline presence,
+ * and referenced map names to detect structural chart transitions.
+ *
+ * @param payload - Normalized {@link ChartPayload}.
+ * @returns Stable topology string key.
+ */
 export function getChartTopologyKey(payload: ChartPayload): string {
   if (payload.kind === 'multi') {
     return `multi:${payload.charts.length}:${payload.connect ? 'linked' : 'free'}`;
@@ -239,14 +288,27 @@ export function getChartTopologyKey(payload: ChartPayload): string {
   return `single:${hasTimeline ? 'timeline' : 'std'}:${mapNames.join(',') || 'xy'}`;
 }
 
+/** Synchronized ECharts `timeline` playback status reported to the Visualization header. */
 export interface TimelineStatus {
+  /** `true` when the active chart contains a multi-frame `baseOption.timeline`. */
   hasTimeline: boolean;
+  /** `true` while timeline auto-playback is actively advancing. */
   playing: boolean;
+  /** Zero-based index of the currently displayed period. */
   index: number;
+  /** Total number of periods in the timeline. */
   total: number;
+  /** Formatted label for the current period (e.g. `'1994'`). */
   label: string;
 }
 
+/**
+ * Inspects a {@link ChartPayload} for an ECharts `baseOption.timeline` + `options[]` definition
+ * and extracts its period labels, initial index, and `autoPlay` flag.
+ *
+ * @param payload - Active chart payload, or `null`.
+ * @returns Timeline metadata summary.
+ */
 export function extractTimelineInfo(payload: ChartPayload | null): {
   hasTimeline: boolean;
   labels: string[];
@@ -284,16 +346,25 @@ export function extractTimelineInfo(payload: ChartPayload | null): {
   return { hasTimeline: false, labels: [], initialIndex: 0, autoPlay: false };
 }
 
+/** Props accepted by {@link EChartCanvas}. */
 export interface EChartCanvasProps {
+  /** Normalized chart payload to render, or `null` for Blank Canvas. */
   payload: ChartPayload | null;
+  /** Active Ocean Sunset color mode. */
   themeMode: ThemeMode;
+  /** Canonical render identity key from `executionController` driving `notMerge`. */
   renderKey?: string;
+  /** Active sandbox or render error banner to show above the canvas. */
   error?: { kind: SandboxErrorKind; message: string } | null;
+  /** Registers the imperative {@link ChartCaptureHandle} on mount. */
   onCaptureReady?: (handle: ChartCaptureHandle) => void;
+  /** Reports synchronized timeline playback and frame index updates. */
   onTimelineStatusChange?: (status: TimelineStatus) => void;
+  /** Reports ECharts map registration or `setOption()` exceptions (or `null` when healthy). */
   onRenderError?: (message: string | null) => void;
 }
 
+/** SolidJS host component managing persistent Apache ECharts 6 canvas instances. */
 export const EChartCanvas: Component<EChartCanvasProps> = (props) => {
   let containerRef: HTMLDivElement | undefined;
   let instances: echarts.ECharts[] = [];

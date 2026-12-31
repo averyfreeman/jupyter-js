@@ -1,3 +1,9 @@
+/**
+ * Client-side text and framework component snapshot generators (JSON, HTML5, SolidJS,
+ * React/Preact, Astro, and Next.js) with XSS-safe inline script serialization (ADR 0003).
+ *
+ * @module
+ */
 import type {
   FrozenSnapshot,
   TextExportArtifact,
@@ -287,6 +293,12 @@ function buildNextJsExport(snapshot: FrozenSnapshot): TextExportArtifact {
 
 ${buildProvenanceComment(snapshot)}
 import { useEffect, useRef } from 'react';
+/**
+ * Client-side text and framework component snapshot generators (JSON, HTML5, SolidJS,
+ * React/Preact, Astro, and Next.js) with XSS-safe inline script serialization (ADR 0003).
+ *
+ * @module
+ */
 import type { ECharts, EChartsOption } from 'echarts';
 
 const FROZEN_CHARTS: EChartsOption[] = ${JSON.stringify(snapshot.charts, null, 2)} as EChartsOption[];
@@ -425,6 +437,13 @@ ${buildProvenanceComment(snapshot)}
   };
 }
 
+/**
+ * Generates a self-contained text or framework component export artifact from a {@link FrozenSnapshot}.
+ *
+ * @param snapshot - Frozen single-frame or multi-period snapshot.
+ * @param format - Target text export format (`json`, `json-timeseries`, `html`, `html-animated`, `solid`, `react`, `astro`, `nextjs`).
+ * @returns Downloadable / copyable {@link TextExportArtifact}.
+ */
 export function generateTextExport(
   snapshot: FrozenSnapshot,
   format: TextExportFormat,

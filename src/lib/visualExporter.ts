@@ -1,13 +1,34 @@
+/**
+ * Client-side visual snapshot exporters producing 2x PNG, WebP, SSR SVG, and
+ * `MediaRecorder`-encoded animated WebM videos without any server round-trip (ADR 0003).
+ *
+ * @module
+ */
 import * as echarts from 'echarts';
 import type { FrozenSnapshot } from '../types/export';
 
+/** Imperative capture and timeline playback bridge exposed by `EChartCanvas` via `onCaptureReady`. */
 export interface ChartCaptureHandle {
+  /** Returns the currently displayed `timeline` frame index. */
   getActiveTimelineIndex: () => number;
+  /** Exports 2x PNG data URLs for all active ECharts instances with the given background color. */
   getChartDataUrls: (backgroundColor: string) => string[];
+  /** Toggles synchronized timeline playback across all rendered ECharts instances. */
   toggleTimelinePlay: () => void;
+  /** Steps through every timeline period and captures each rendered frame as PNG data URLs. */
   captureTimelineFrames: (backgroundColor: string) => Promise<string[][]>;
 }
 
+/**
+ * Composes one or more ECharts SVG strings horizontally onto a padded background canvas.
+ *
+ * @param svgs - Individual chart SVG markups.
+ * @param backgroundColor - Solid SVG background fill color.
+ * @param cellWidth - Width of each chart slot in pixels (default: 640).
+ * @param cellHeight - Height of each chart slot in pixels (default: 420).
+ * @param gap - Horizontal spacing between slots in pixels (default: 20).
+ * @returns Combined standalone SVG document string.
+ */
 export function composeSvgStrings(
   svgs: string[],
   backgroundColor: string,
@@ -43,6 +64,14 @@ export function composeSvgStrings(
   ].join('\n');
 }
 
+/**
+ * Renders a {@link FrozenSnapshot} to a standalone vector SVG string using ECharts' headless SSR renderer.
+ *
+ * @param snapshot - Frozen chart options and bundled GeoJSON maps.
+ * @param cellWidth - Width per chart panel in pixels (default: 640).
+ * @param cellHeight - Height per chart panel in pixels (default: 420).
+ * @returns Composed SVG document string.
+ */
 export function renderSnapshotToSvg(
   snapshot: FrozenSnapshot,
   cellWidth = 640,
@@ -85,6 +114,15 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
+/**
+ * Composites captured chart PNG data URLs onto an offscreen HTML5 Canvas and encodes a PNG or WebP `Blob`.
+ *
+ * @param dataUrls - Per-panel PNG data URLs captured from live ECharts instances.
+ * @param backgroundColor - Solid background color matching the active theme.
+ * @param format - Raster output format (`'png'` or `'webp'`).
+ * @returns Encoded image `Blob`.
+ * @throws Error if no chart canvases are present or Canvas 2D encoding fails.
+ */
 export async function renderSnapshotToRasterBlob(
   dataUrls: string[],
   backgroundColor: string,
@@ -134,6 +172,15 @@ export async function renderSnapshotToRasterBlob(
   });
 }
 
+/**
+ * Encodes captured multi-period timeline frames into an animated WebM video `Blob` via `MediaRecorder`.
+ *
+ * @param frames - Outer array per timeline period; inner array of panel PNG data URLs.
+ * @param backgroundColor - Solid video background color.
+ * @param frameDelayMs - Dwell duration per frame in milliseconds (clamped to `[150, 3000]`).
+ * @returns Encoded `video/webm` `Blob`.
+ * @throws Error if `MediaRecorder` is unavailable or `frames` is empty.
+ */
 export async function renderFramesToWebmBlob(
   frames: string[][],
   backgroundColor: string,
@@ -202,6 +249,12 @@ export async function renderFramesToWebmBlob(
   return stopped;
 }
 
+/**
+ * Triggers a browser file download for `blob` under `filename` and revokes the object URL afterward.
+ *
+ * @param blob - File contents to download.
+ * @param filename - Suggested download filename.
+ */
 export function triggerBlobDownload(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

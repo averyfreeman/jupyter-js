@@ -1,3 +1,10 @@
+/**
+ * Vite dev- and preview-server plugin providing loopback-guarded WebSocket endpoints
+ * (`/__codex_proxy`, `/__codex_bridge`) and read-only, `realpath`-contained local dataset
+ * routes (`/__data/list`, `/__data/file`) (ADRs 0002, 0004, and 0005).
+ *
+ * @module
+ */
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -16,6 +23,13 @@ import {
 
 export { CODEX_BRIDGE_PATH, CODEX_PROXY_PATH, DATA_FILE_PATH, DATA_LIST_PATH };
 
+/**
+ * Mounts the read-only `/__data/list` and `/__data/file` HTTP middleware onto a Vite Connect
+ * server, enforcing {@link isTrustedLocalRequest} and `fs.realpath` containment inside `data/`.
+ *
+ * @param middlewares - Vite Connect middleware pipeline.
+ * @param projectRoot - Workspace root directory containing the `data/` folder.
+ */
 export function attachDataMiddleware(
   middlewares: Connect.Server,
   projectRoot: string,
@@ -105,6 +119,14 @@ export function attachDataMiddleware(
   });
 }
 
+/**
+ * Attaches `/__codex_proxy` (same-origin loopback WS proxy) and `/__codex_bridge`
+ * (`codex app-server --stdio` WebSocket bridge) upgrade handlers to a Vite HTTP server,
+ * rejecting any cross-origin or non-loopback `Host` upgrades with HTTP `403`.
+ *
+ * @param httpServer - Underlying Node `http.Server` managed by Vite.
+ * @param warn - Logger callback for rejected upgrades and upstream errors.
+ */
 export function attachCodexEndpoints(
   httpServer: Server,
   warn: (msg: string) => void,
@@ -289,6 +311,12 @@ export function attachCodexEndpoints(
   });
 }
 
+/**
+ * Creates the `vite-plugin-codex-bridge` plugin registered in `vite.config.ts` for both
+ * `vite dev` (`configureServer`) and `vite preview` (`configurePreviewServer`).
+ *
+ * @returns Configured Vite `Plugin`.
+ */
 export function codexBridgePlugin(): Plugin {
   return {
     name: 'vite-plugin-codex-bridge',

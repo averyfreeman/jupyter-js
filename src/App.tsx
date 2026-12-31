@@ -1,3 +1,9 @@
+/**
+ * Root `jupyter-js` SolidJS workspace shell composing the top navbar, collapsible
+ * Visualization/Export/Datasets/Code/Agent sections, and the 4 headless controllers.
+ *
+ * @module
+ */
 import { createSignal, For, onCleanup, onMount, Show, type Component } from 'solid-js';
 import { AccordionSection } from './components/AccordionSection';
 import { AgentPromptBar } from './components/AgentPromptBar';
@@ -23,6 +29,7 @@ import {
 import type { ChartCaptureHandle } from './lib/visualExporter';
 import { NOTEBOOK_PRESETS } from './presets';
 
+/** Root SolidJS application component for the `jupyter-js` interactive computational notebook. */
 export const App: Component = () => {
   const [themeMode, setThemeMode] = createSignal<ThemeMode>(getInitialTheme());
   const [timelineStatus, setTimelineStatus] = createSignal<TimelineStatus>({

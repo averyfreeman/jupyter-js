@@ -1,3 +1,9 @@
+/**
+ * Client-side snapshot export toolbar supporting single-frame and animated time-series
+ * downloads and clipboard copies (JSON, PNG 2x, WebP, SVG, HTML5, WebM, Solid, React, Astro, Next.js).
+ *
+ * @module
+ */
 import { createEffect, createSignal, For, Show, type Component } from 'solid-js';
 import {
   EXPORT_FORMATS,
@@ -17,12 +23,19 @@ import {
   type ChartCaptureHandle,
 } from '../lib/visualExporter';
 
+/** Props accepted by {@link ExportBar}. */
 export interface ExportBarProps {
+  /** Active chart payload to freeze and export, or `null` when canvas is blank. */
   payload: ChartPayload | null;
+  /** Active Ocean Sunset color mode baked into the export. */
   themeMode: ThemeMode;
+  /** Current parameter values stored as provenance. */
   params: ParamValues;
+  /** Active Notebook Cell source stored as provenance. */
   code: string;
+  /** `true` when the active chart has a `timeline`, unlocking and defaulting to animated exports. */
   hasTimeline: boolean;
+  /** Accessor returning the live {@link ChartCaptureHandle} from `EChartCanvas`. */
   captureHandle: () => ChartCaptureHandle | undefined;
 }
 
@@ -30,6 +43,7 @@ const ANIMATED_FORMATS = EXPORT_FORMATS.filter((f) => f.group === 'animated');
 const STANDALONE_FORMATS = EXPORT_FORMATS.filter((f) => f.group === 'standalone');
 const FRAMEWORK_FORMATS = EXPORT_FORMATS.filter((f) => f.group === 'framework');
 
+/** Export dropdown and Download/Copy action strip for static and animated snapshots. */
 export const ExportBar: Component<ExportBarProps> = (props) => {
   const [selected, setSelected] = createSignal<ExportFormat>(
     props.hasTimeline ? 'html-animated' : 'png',

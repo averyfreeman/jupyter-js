@@ -1,7 +1,15 @@
+/**
+ * Offline simplified United States macro-regions GeoJSON map (`usa`, 7 regions;
+ * aliased as `'USA'` and `'US'`) pre-registered with Apache ECharts.
+ *
+ * @module
+ */
 import type { GeoJsonFeatureCollection } from './worldRegionsGeoJson';
 
+/** Built-in ECharts map name for the 7-region United States GeoJSON. */
 export const USA_MAP_NAME = 'usa';
 
+/** Bundled offline 7-region US GeoJSON FeatureCollection registered under `'usa'`, `'USA'`, and `'US'`. */
 export const USA_GEOJSON: GeoJsonFeatureCollection = {
   type: 'FeatureCollection',
   features: [

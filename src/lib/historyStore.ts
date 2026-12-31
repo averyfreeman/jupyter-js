@@ -1,27 +1,51 @@
+/**
+ * Browser `localStorage` persistence for Work History, active draft recovery,
+ * and `.snapshot.json` / `.timeseries.json` re-import validation.
+ *
+ * @module
+ */
 import type { ParamValues } from '../types/params';
 
+/** Minimal `Storage` subset enabling deterministic in-memory unit tests. */
 export interface StorageLike {
+  /** Reads a string value by key, or `null` if absent. */
   getItem(key: string): string | null;
+  /** Stores a string value under `key`. */
   setItem(key: string, value: string): void;
+  /** Deletes a stored entry by `key`. */
   removeItem(key: string): void;
 }
 
+/** Provenance source of a saved Work History entry. */
 export type ExperimentSource = 'agent' | 'manual' | 'import';
 
+/** Saved Work History record stored under `jupyter-js-history-v1` (capped at 30 entries). */
 export interface SavedExperiment {
+  /** Unique entry identifier. */
   id: string;
+  /** Display title shown in the navbar History dropdown. */
   title: string;
+  /** ISO-8601 UTC timestamp recording when the entry was saved. */
   savedAt: string;
+  /** Notebook Cell TypeScript source code. */
   code: string;
+  /** Saved reactive parameter values. */
   params: ParamValues;
+  /** Optional Codex prompt that generated or inspired this cell. */
   prompt?: string;
+  /** How the entry entered Work History (`'agent'`, `'manual'`, or `'import'`). */
   source: ExperimentSource;
 }
 
+/** Active browser draft persisted under `jupyter-js-active-draft-v1` across page reloads. */
 export interface ActiveDraft {
+  /** Origin marker (`preset:<id>`, `history:<id>`, or `'custom'`). */
   sourceId: string;
+  /** Active Notebook Cell source code. */
   code: string;
+  /** Active reactive parameter values. */
   params: ParamValues;
+  /** ISO-8601 UTC timestamp of the last edit. */
   savedAt: string;
 }
 
@@ -38,6 +62,12 @@ function defaultStorage(): StorageLike | null {
   }
 }
 
+/**
+ * Loads all valid Work History entries from storage, returning `[]` on missing or corrupt data.
+ *
+ * @param storage - Optional storage implementation override.
+ * @returns Array of {@link SavedExperiment} records ordered newest-first.
+ */
 export function loadHistory(storage: StorageLike | null = defaultStorage()): SavedExperiment[] {
   if (!storage) return [];
   try {
@@ -73,6 +103,14 @@ function persistHistory(
   return trimmed;
 }
 
+/**
+ * Saves an experiment to the top of Work History (deduplicating identical `code` entries
+ * and trimming to 30 entries) and persists the updated list.
+ *
+ * @param entry - Experiment payload without required `id`/`savedAt`.
+ * @param storage - Optional storage implementation override.
+ * @returns Both the newly saved entry and the updated history list.
+ */
 export function saveExperimentToHistory(
   entry: Omit<SavedExperiment, 'id' | 'savedAt'> & { id?: string; savedAt?: string },
   storage: StorageLike | null = defaultStorage(),
@@ -97,6 +135,13 @@ export function saveExperimentToHistory(
   return { saved, history };
 }
 
+/**
+ * Removes a Work History entry by `id` and persists the remaining entries.
+ *
+ * @param id - Identifier of the entry to remove.
+ * @param storage - Optional storage implementation override.
+ * @returns Updated history array.
+ */
 export function deleteExperimentFromHistory(
   id: string,
   storage: StorageLike | null = defaultStorage(),
@@ -106,6 +151,12 @@ export function deleteExperimentFromHistory(
   return persistHistory(next, storage);
 }
 
+/**
+ * Restores the most recent active notebook draft from storage (`jupyter-js-active-draft-v1`).
+ *
+ * @param storage - Optional storage implementation override.
+ * @returns Restored {@link ActiveDraft}, or `null` when none exists.
+ */
 export function loadActiveDraft(storage: StorageLike | null = defaultStorage()): ActiveDraft | null {
   if (!storage) return null;
   try {
@@ -129,6 +180,12 @@ export function loadActiveDraft(storage: StorageLike | null = defaultStorage()):
   }
 }
 
+/**
+ * Persists the current cell code, parameters, and source ID to survive browser refreshes.
+ *
+ * @param draft - Active draft payload.
+ * @param storage - Optional storage implementation override.
+ */
 export function saveActiveDraft(
   draft: Omit<ActiveDraft, 'savedAt'> & { savedAt?: string },
   storage: StorageLike | null = defaultStorage(),
@@ -147,6 +204,15 @@ export function saveActiveDraft(
   }
 }
 
+/**
+ * Validates and extracts `{ title, code, params }` from an exported `.snapshot.json` or
+ * `.timeseries.json` file for re-import into Work History.
+ *
+ * @param rawJson - Raw JSON file text.
+ * @param fallbackFilename - Optional filename used to derive a title if the JSON title is generic.
+ * @returns Extracted experiment data.
+ * @throws Error if the JSON is invalid or lacks a non-empty `code` string.
+ */
 export function parseImportedSnapshotJson(
   rawJson: string,
   fallbackFilename?: string,
