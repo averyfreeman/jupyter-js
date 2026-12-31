@@ -4,7 +4,7 @@
  *
  * @module
  */
-import { createSignal, type Accessor } from 'solid-js';
+import { batch, createSignal, type Accessor } from 'solid-js';
 import { toSandboxDatasetsMap } from '../lib/datasetParser';
 import type { LoadedDataset } from '../types/dataset';
 import type { ParamValues } from '../types/params';
@@ -158,22 +158,24 @@ export function createExecutionController(
       });
       if (gen !== generation) return;
 
-      setStats(result.stats);
-      setLogs(result.logs);
+      batch(() => {
+        setStats(result.stats);
+        setLogs(result.logs);
 
-      if (result.ok) {
-        if (options.forceReset) {
-          resetNonce++;
+        if (result.ok) {
+          if (options.forceReset) {
+            resetNonce++;
+          }
+          setError(null);
+          setRenderKey(computeRenderKey(source, datasets, resetNonce));
+          setPayload(result.payload);
+        } else if (
+          result.kind !== 'interrupt' ||
+          !result.error.startsWith('Superseded')
+        ) {
+          setError({ kind: result.kind, message: result.error });
         }
-        setError(null);
-        setRenderKey(computeRenderKey(source, datasets, resetNonce));
-        setPayload(result.payload);
-      } else if (
-        result.kind !== 'interrupt' ||
-        !result.error.startsWith('Superseded')
-      ) {
-        setError({ kind: result.kind, message: result.error });
-      }
+      });
     } catch (err) {
       if (gen !== generation) return;
       setError({
