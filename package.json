@@ -12,7 +12,9 @@
     "docs:check": "typedoc --emit none",
     "docs:dev": "pnpm --filter jupyter-js-site dev",
     "docs:build": "pnpm --filter jupyter-js-site build",
-    "build:pages": "pnpm docs:build && JUPYTER_JS_BASE=/jupyter-js/app/ pnpm exec vite build --outDir site/dist/app"
+    "build:pages": "pnpm docs:build && JUPYTER_JS_BASE=/jupyter-js/app/ pnpm exec vite build --outDir site/dist/app",
+    "codex:bindings": "bash scripts/install-codex-bindings.sh ts",
+    "codex:bindings:schema": "bash scripts/install-codex-bindings.sh json-schema"
   },
   "dependencies": {
     "@codemirror/lang-javascript": "^6.2.5",

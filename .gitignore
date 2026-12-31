@@ -2,6 +2,7 @@
 node_modules/
 dist/
 .pnpm-store/
+vendor/
 site/dist/
 site/.astro/
 site/src/content/docs/api/
